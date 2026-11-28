@@ -23,7 +23,7 @@ what has not, and what is missing.
 | **Bars that another program minimizes** | On that desktop, with bars on the top, left and right edges of three monitors, another program minimized each bar, one at a time and all three at once. Each bar was back within a fiftieth of a second, in the same place and on top, the room it keeps on the desktop did not change, and the app in front kept the keyboard. The log had a line for each. A bar that was asked to minimize, as a title bar's button asks, stayed where it was. Win+M and Win+D left the bars alone. |
 | **Panels on the clicked screen, and the battery** | On the laptop, with a second screen and bars on the bottom of both: quick settings and the notifications and calendar opened on the screen of the bar that was clicked, and Windows' battery icon showed ClearStart's tip and opened its panel, with each of the laptop's two batteries, both plugged in and on battery. On the four-monitor desktop, from bars on the top, left and right: both panels opened on the clicked bar's screen. In 0.15.0 they ran off the bottom of the two screens shorter than the main one; with a test build of 0.16.0's change, quick settings was made to fit them and the notifications opened in the same place every time, with the calendar showing (see [In 0.16.0, not run yet](#in-0160-not-run-yet)). Screens at different scaling and the battery icon's right-click menu have not been tried by hand. |
 | **A taskbar on another edge** | On the laptop, a Windows taskbar on the top edge was moved to the bottom while ClearStart ran and put back on the top when it closed, including when Explorer did not close when asked and was ended and started again. |
-| **The self-test** | `ClearStart.exe --selftest` draws about eighty pictures of the bars, the start menu, the weather panel, the settings pages and the Start button designs, checks where things end up, and reports any error. It passes with no errors. |
+| **The self-test** | `ClearStart.exe --selftest` draws about a hundred pictures of the bars, the start menu, the weather panel, the settings pages and the Start button designs, checks where things end up, and reports any error. It passes with no errors. |
 | **The installer** | A build from before the updater was added was signed and run on that desktop without its pages on screen: installing, installing again over a running copy, adding Start with Windows, and uninstalling. The installed copy passed the self-test. An unsigned build of the 0.3.0 code was installed over a running copy the same way, with Start with Windows, and started ClearStart again. |
 | **The release** | The [0.2.0 release](https://github.com/C-Tech-Solutions/ClearStart/releases/tag/v0.2.0)'s installer was built from the tagged commit and signed. After it was published, its signature, its version and its SHA-256 were checked against the checksum file and GitHub's own record. The program in it passes the self-test, and GitHub's answer about the latest release passes every check the updater makes. It has been downloaded from the release, installed and run on that desktop. |
 
@@ -140,6 +140,13 @@ one by clicking it on a real desktop:
 These are in the code, and build, but have not been run on a real desktop yet, or only in part,
 as each one says:
 
+- **The start menu's layout:** all apps, the pinned tiles and the places can each go on the left,
+  in the middle or on the right, the search box can go below them, and the list of apps has a width
+  of its own, under **Settings → Start menu → Layout**. The self-test reads the new settings and
+  settings files from before them, draws the menu in seven layouts and checks where each part and
+  the search box end up, and clicks the rows on a settings page of its own. Nobody has re-arranged
+  the menu on a running ClearStart yet, and searching, dragging tiles and opening a folder have not
+  been tried in a re-arranged menu.
 - **Panels on a shorter screen:** Windows makes quick settings and the notifications and calendar
   as tall as its main screen. Both now go in the corner of the clicked bar's work area, worked out
   from the work area alone, so they open in the same place every time; by a bar on the bottom, one

@@ -351,7 +351,7 @@ one whose files are named differently.
 | File | What is in it |
 | --- | --- |
 | `StartMenuWindow.cs` | The window, and where it opens |
-| `StartMenuView.xaml`, `.cs` | Search, all apps, pinned tiles and the list of places |
+| `StartMenuView.xaml`, `.cs` | Search, all apps, pinned tiles and the list of places, and the order they go in |
 | `AppCatalog.cs` | The list of every app on the PC |
 | `Launcher.cs` | Opening apps, files and commands |
 

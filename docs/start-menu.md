@@ -17,10 +17,12 @@ It has four parts:
 
 | Part | What it is |
 | --- | --- |
-| **Search box** | Across the top. The cursor is already in it when the menu opens. |
+| **Search box** | Across the top, or across the bottom if you put it there. The cursor is already in it when the menu opens. |
 | **All apps** | Every app on the PC, in a list. It keeps up as apps are installed and removed. |
 | **Pinned** | Your pinned apps, as tiles. |
 | **Places** | A column with your name at the top, a list of places you choose, and the settings and power buttons at the bottom. |
+
+All apps, Pinned and Places sit side by side, in the order you choose: see [Layout](#layout).
 
 ## Using it
 
@@ -95,10 +97,28 @@ ClearStart's settings file.
 To draw all the tiles bigger or smaller, use **Settings → Start menu → Pinned tile scale**
 (70% to 150%). Bigger tiles fit fewer across.
 
+## Layout
+
+All apps, the pinned tiles and the places sit side by side, and each can go on the left, in the
+middle or on the right. The search box can go below them instead of above. Choose under **Settings
+→ Start menu → Layout**:
+
+| Setting | What it does |
+| --- | --- |
+| All apps, Pinned apps, Places | Left, Middle or Right for each. Moving a part swaps it with the part that was in that place |
+| Search box | Top or Bottom: above the three parts, or below them |
+| All apps width | How wide the list of apps is, 200 to 420. A narrow menu narrows it further, to leave room for the pinned tiles |
+
+<p align="center">
+  <img src="images/start-menu-rearranged.png" width="720" alt="The start menu with the places on the left, the pinned tiles in the middle, all apps on the right, and the search box across the bottom">
+</p>
+
+Until you choose, the menu is laid out as it always was: all apps, pinned, places, or the places
+first if you had put them on the left.
+
 ## The list of places
 
-The column beside the pinned apps is yours to change, under **Settings → Start menu → List of
-places**.
+The Places column is yours to change, under **Settings → Start menu → List of places**.
 
 <p align="center">
   <img src="images/settings-start-menu.png" width="720" alt="The Start menu page of the settings window">
@@ -107,7 +127,6 @@ places**.
 The column itself can be:
 
 - switched off (your name and the settings and power buttons stay);
-- put on the left or the right;
 - made 140 to 340 wide;
 - given rows 28 to 52 tall (the icons and names grow and shrink with them);
 - shown with or without icons.
@@ -132,6 +151,8 @@ Under that is the list, a line for each entry:
 
 Entries already in the list are greyed out. **Reset to the default list** puts back the eight
 entries it started with.
+
+Which side the column is on is under [Layout](#layout).
 
 ## Size and look
 

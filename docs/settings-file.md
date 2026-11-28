@@ -93,6 +93,9 @@ Keys are written here with a dot: `taskbar.edge` is the `edge` key inside the `t
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `startMenu.width`, `startMenu.height` | `940`, `640` | Menu size |
+| `startMenu.order` | left out | The three parts that sit side by side, from left to right: `apps`, `pinned` and `places`, each once, such as `["places", "pinned", "apps"]`. Left out, or not those three once each, the order is `apps`, `pinned`, `places`, or `places` first when `startMenu.placesSide` is `left` |
+| `startMenu.searchBox` | `top` | The search box above the three parts (`top`) or below them (`bottom`) |
+| `startMenu.appsWidth` | `270` | Width of the list of apps, 200 to 420. A narrow menu narrows it further, to leave room for the pinned tiles |
 | `startMenu.appearance`, `startMenu.tint` | `acrylic`, `#CC1C1C1C` | Menu background, written the same way as the taskbar's |
 | `startMenu.takeOverWinKey` | `true` | Win key and Ctrl+Esc open this menu (live mode only) |
 | `startMenu.pinned` | `null` | Pinned tiles. `null` follows what is pinned in Windows |
@@ -100,7 +103,7 @@ Keys are written here with a dot: `taskbar.edge` is the `edge` key inside the `t
 | `startMenu.tileSizes` | `null` | The size of each pinned tile that is not medium, by its path: `small`, `wide` or `large` |
 | `startMenu.pinScale` | `100` | How big the pinned tiles are drawn, 70 to 150 percent |
 | `startMenu.showPlaces` | `true` | The list of places. `false` leaves its column with only your name and the settings and power buttons |
-| `startMenu.placesSide` | `right` | Which side of the menu the column is on: `right` or `left` |
+| `startMenu.placesSide` | `right` | Which side of the menu the column is on, `right` or `left`, while `startMenu.order` is left out. The settings window does not change it any more: it writes `startMenu.order` |
 | `startMenu.placesWidth` | `180` | Width of the column, 140 to 340. A narrow menu narrows it further, to leave room for the apps |
 | `startMenu.placesRowHeight` | `36` | Height of one entry, 28 to 52. Its icon and name grow and shrink with it |
 | `startMenu.placesShowIcons` | `true` | `false` shows names only |
