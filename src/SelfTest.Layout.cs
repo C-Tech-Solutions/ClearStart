@@ -1,0 +1,237 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+
+namespace ClearStart;
+
+// The start menu's layout: its three parts in every order, the search box above or below them, and the list of
+// apps made wider or narrower. Done in memory; the settings are put back as they were, and nothing is saved.
+internal static partial class SelfTest
+{
+    /// <summary>
+    /// The layout as the settings file holds it and as an older file gives it, a part moved the way the settings
+    /// page moves it, where everything ends up in a menu drawn each way, and the settings page's own rows.
+    /// </summary>
+    private static async Task<object> CheckMenuLayoutAsync(ShellHost host, string directory, List<string> errors)
+    {
+        const MenuPart A = MenuPart.Apps, P = MenuPart.Pinned, L = MenuPart.Places;
+        const SearchBoxPlace Top = SearchBoxPlace.Top, Bottom = SearchBoxPlace.Bottom;
+        var steps = new List<string>();
+        void Fail(string what) => errors.Add("Menu layout: " + what);
+        string Named(IEnumerable<MenuPart> parts) => string.Join(" ", parts);
+        string Told(StartMenuSettings menu) =>
+            $"{Named(menu.Parts)}, {(menu.Order == null ? "not chosen" : "chosen")}, search {menu.SearchBox}, apps {menu.AppsWidth}";
+        void Expect(string what, StartMenuSettings menu, string wanted)
+        {
+            string now = Told(menu);
+            steps.Add($"{what}: {now}");
+            if (now != wanted) Fail($"{what}: {now}, not {wanted}");
+        }
+
+        // The settings file: an order of its own, a file from before there was one, and orders that are not orders.
+        void ExpectRead(string what, string startMenu, string wanted) =>
+            Expect(what, Settings.Parse("{\"startMenu\":" + startMenu + "}").StartMenu, wanted);
+        ExpectRead("nothing about the layout", "{}", "Apps Pinned Places, not chosen, search Top, apps 270");
+        ExpectRead("an older file with the places on the left", """{"placesSide":"left"}""",
+            "Places Apps Pinned, not chosen, search Top, apps 270");
+        ExpectRead("an order of its own", """{"order":["places","pinned","apps"],"searchBox":"bottom","appsWidth":340}""",
+            "Places Pinned Apps, chosen, search Bottom, apps 340");
+        ExpectRead("an order and the older side, where the order counts",
+            """{"placesSide":"left","order":["pinned","apps","places"]}""", "Pinned Apps Places, chosen, search Top, apps 270");
+        ExpectRead("an order with a part missing", """{"order":["apps","pinned"]}""",
+            "Apps Pinned Places, not chosen, search Top, apps 270");
+        ExpectRead("an order with a part twice", """{"placesSide":"left","order":["apps","apps","places"]}""",
+            "Places Apps Pinned, not chosen, search Top, apps 270");
+        ExpectRead("an order with a part too many", """{"order":["apps","pinned","places","apps"]}""",
+            "Apps Pinned Places, not chosen, search Top, apps 270");
+        ExpectRead("an empty order, and a list of apps too narrow", """{"order":[],"appsWidth":9}""",
+            "Apps Pinned Places, not chosen, search Top, apps 200");
+        ExpectRead("no order, and a list of apps too wide", """{"order":null,"appsWidth":9000}""",
+            "Apps Pinned Places, not chosen, search Top, apps 420");
+
+        // Written and read back. An order nobody chose is left out of the file, so the older side still counts.
+        var written = new Settings();
+        written.StartMenu.PlacesSide = PlacesSide.Left;
+        if (Settings.Write(written).Contains("\"order\"", StringComparison.Ordinal))
+        {
+            Fail("an order nobody chose was written to the settings file");
+        }
+        written.StartMenu.MovePart(A, 2);
+        written.StartMenu.SearchBox = Bottom;
+        written.StartMenu.AppsWidth = 330;
+        Expect("written and read back", Settings.Parse(Settings.Write(written)).StartMenu,
+            "Places Pinned Apps, chosen, search Bottom, apps 330");
+
+        // A part moved: it swaps with the part that was there.
+        void ExpectMove(string what, PlacesSide side, MenuPart part, int place, string wanted)
+        {
+            var menu = new StartMenuSettings { PlacesSide = side };
+            menu.MovePart(part, place);
+            Expect(what, menu, wanted + ", search Top, apps 270");
+        }
+        ExpectMove("all apps to the right", PlacesSide.Right, A, 2, "Places Pinned Apps, chosen");
+        ExpectMove("the places to the middle", PlacesSide.Right, L, 1, "Apps Places Pinned, chosen");
+        ExpectMove("the places to the right, from the left", PlacesSide.Left, L, 2, "Pinned Apps Places, chosen");
+        ExpectMove("a part to where it is", PlacesSide.Left, A, 1, "Places Apps Pinned, not chosen");
+        ExpectMove("a part to a place there is not", PlacesSide.Right, P, 3, "Apps Pinned Places, not chosen");
+
+        var settings = Settings.Current.StartMenu;
+        var before = (settings.Order, settings.PlacesSide, settings.SearchBox, settings.AppsWidth, settings.PlacesWidth,
+            settings.Width, settings.Height, settings.ShowPlaces);
+        try
+        {
+            settings.ShowPlaces = true;
+            settings.Height = 640;
+
+            // The menu drawn with the parts in an order: each part where it should be, as wide as it should be, the
+            // gaps between them, and the search box above or below. The widths are what the settings ask for, or
+            // what is left of that once the pinned tiles have their room.
+            async Task DrawnAsync(MenuPart[] parts, bool chosen, SearchBoxPlace search, int width, int apps, int places,
+                double appsWide, double placesWide)
+            {
+                string name = $"startmenu-layout-{string.Join("-", parts).ToLowerInvariant()}-{width}.png";
+                // Not chosen: the order comes from the older side alone. Chosen: the older side says the opposite.
+                bool placesFirst = parts[0] == L;
+                settings.Order = chosen ? parts.ToList() : null;
+                settings.PlacesSide = placesFirst == chosen ? PlacesSide.Right : PlacesSide.Left;
+                settings.SearchBox = search;
+                settings.Width = width;
+                settings.AppsWidth = apps;
+                settings.PlacesWidth = places;
+
+                var view = new StartMenuView(host, () => { }) { Width = settings.Width, Height = settings.Height };
+                var stage = new Stage(view, settings.Width + 40, settings.Height + 40);
+                try
+                {
+                    await Task.Delay(1500);
+                    stage.Save(Path.Combine(directory, name));
+
+                    var at = parts.Select(view.PartPlace).ToArray();
+                    var box = view.SearchPlace();
+                    steps.Add($"{name}: " + string.Join("; ", parts.Select((part, i) => $"{part} {at[i].Left:0.#} to {at[i].Right:0.#}"))
+                        + $"; parts {at[0].Top:0.#} to {at[0].Bottom:0.#}, search {box.Top:0.#} to {box.Bottom:0.#}");
+
+                    static bool Near(double one, double other) => Math.Abs(one - other) < 0.6;
+                    void Wrong(string what) => Fail($"{name}: {what}");
+                    if (Named(settings.Parts) != Named(parts)) Wrong($"the settings give {Named(settings.Parts)}");
+                    if (!Near(at[0].Left, box.Left)) Wrong("the first part does not start where the search box does");
+                    if (!Near(at[2].Right, box.Right)) Wrong("the last part does not end where the search box does");
+                    for (int i = 0; i < 2; i++)
+                    {
+                        double gap = (parts[i], parts[i + 1]) switch
+                        {
+                            (A, P) or (P, A) => 14,
+                            (P, L) or (L, P) => 10,
+                            _ => 12,
+                        };
+                        if (!Near(at[i + 1].Left - at[i].Right, gap))
+                        {
+                            Wrong($"{parts[i]} and {parts[i + 1]} are {at[i + 1].Left - at[i].Right:0.#} apart, not {gap}");
+                        }
+                    }
+                    int list = Array.IndexOf(parts, A), side = Array.IndexOf(parts, L), pins = Array.IndexOf(parts, P);
+                    if (!Near(at[list].Width, appsWide)) Wrong($"the list of apps is {at[list].Width:0.#} wide, not {appsWide}");
+                    // Beside the list of apps, the places give up 12 of their width as the gap.
+                    double placesShown = placesWide - (Math.Abs(list - side) == 1 ? 12 : 0);
+                    if (!Near(at[side].Width, placesShown)) Wrong($"the places are {at[side].Width:0.#} wide, not {placesShown}");
+                    if (at[pins].Width < 100) Wrong($"the pinned tiles have {at[pins].Width:0.#} across, too little for one tile");
+                    if (at.Any(part => !Near(part.Top, at[0].Top) || !Near(part.Bottom, at[0].Bottom) || part.Height < 400))
+                    {
+                        Wrong("the parts are not one row of the same height");
+                    }
+                    if (!Near(box.Height, 38)) Wrong($"the search box is {box.Height:0.#} tall, not 38");
+                    if (search == Top ? !Near(box.Bottom + 16, at[0].Top) : !Near(at[0].Bottom + 16, box.Top))
+                    {
+                        Wrong($"the search box is not 16 {(search == Top ? "above" : "below")} the parts");
+                    }
+                }
+                finally
+                {
+                    stage.Close();
+                    view.Detach();
+                }
+            }
+
+            // The two layouts there were before any order could be chosen, from the older side alone.
+            await DrawnAsync(new[] { A, P, L }, false, Top, 940, 270, 180, 270, 180);
+            await DrawnAsync(new[] { L, A, P }, false, Top, 940, 270, 180, 270, 180);
+            // The four that are new, with the search box below in two of them and the list of apps at other widths.
+            await DrawnAsync(new[] { L, P, A }, true, Bottom, 940, 270, 180, 270, 180);
+            await DrawnAsync(new[] { A, L, P }, true, Top, 940, 340, 180, 340, 180);
+            await DrawnAsync(new[] { P, A, L }, true, Bottom, 940, 200, 240, 200, 240);
+            await DrawnAsync(new[] { P, L, A }, true, Top, 940, 420, 180, 420, 180);
+            // The narrowest menu, with more asked of both widths than it has: the pinned tiles keep their room.
+            await DrawnAsync(new[] { L, P, A }, true, Top, 640, 420, 340, 294, 140);
+
+            // The settings page's own rows: a click moves the part, and the other rows show where the rest went.
+            settings.Order = null;
+            settings.PlacesSide = PlacesSide.Right;
+            settings.SearchBox = Top;
+            settings.Width = 940;
+            settings.AppsWidth = 270;
+            settings.PlacesWidth = 180;
+            var page = new SettingsView(host, SettingsPage.StartMenu) { Width = 880, Height = 1960 };
+            var pageStage = new Stage(page, 880, 1960);
+            try
+            {
+                await Task.Delay(400);
+                string[] rows = { "All apps", "Pinned apps", "Places", "Search box" };
+                string Rows() => string.Join(", ", rows.Select(row =>
+                    $"{row} {Pills(page, row).FirstOrDefault(pill => pill.IsChecked == true)?.Content ?? "nothing"}"));
+                void ExpectRows(string what, string wanted, string parts)
+                {
+                    string now = Rows();
+                    steps.Add($"settings page, {what}: {now}");
+                    if (now != wanted) Fail($"the settings page, {what}, shows {now}, not {wanted}");
+                    if (Named(settings.Parts) != parts) Fail($"the settings page, {what}, left {Named(settings.Parts)}, not {parts}");
+                }
+                void Click(string row, string pill)
+                {
+                    var button = Pills(page, row).FirstOrDefault(found => (string)found.Content == pill);
+                    if (button == null) Fail($"the settings page has no {pill} in the row {row}");
+                    else button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                }
+
+                ExpectRows("as it opens", "All apps Left, Pinned apps Middle, Places Right, Search box Top", "Apps Pinned Places");
+                Click("All apps", "Right");
+                ExpectRows("all apps moved to the right", "All apps Right, Pinned apps Middle, Places Left, Search box Top",
+                    "Places Pinned Apps");
+                Click("Pinned apps", "Left");
+                Click("Search box", "Bottom");
+                ExpectRows("the pinned apps moved to the left and the search box below",
+                    "All apps Right, Pinned apps Left, Places Middle, Search box Bottom", "Pinned Places Apps");
+                if (settings.SearchBox != Bottom) Fail("the settings page did not put the search box below");
+                pageStage.Save(Path.Combine(directory, "settings-startmenu-layout.png"));
+            }
+            finally
+            {
+                pageStage.Close();
+            }
+        }
+        finally
+        {
+            (settings.Order, settings.PlacesSide, settings.SearchBox, settings.AppsWidth, settings.PlacesWidth,
+                settings.Width, settings.Height, settings.ShowPlaces) = before;
+        }
+        return new { steps };
+    }
+
+    /// <summary>The choices of the settings row with this title, in the order they are shown.</summary>
+    private static List<RadioButton> Pills(SettingsView page, string row)
+    {
+        var line = Inside<Grid>(page).FirstOrDefault(grid => grid.Children.Count == 2
+            && grid.Children[0] is StackPanel { Children.Count: > 0 } caption
+            && caption.Children[0] is TextBlock title && title.Text == row);
+        return line == null ? new List<RadioButton>() : Inside<RadioButton>(line).ToList();
+    }
+
+    private static IEnumerable<T> Inside<T>(DependencyObject root) where T : DependencyObject
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            if (child is T found) yield return found;
+            foreach (var deeper in Inside<T>(child)) yield return deeper;
+        }
+    }
+}

@@ -63,6 +63,7 @@ public partial class StartMenuView : UserControl
             (DataTemplate)Resources["TileTemplate"], (DataTemplate)Resources["FolderTileTemplate"], item => item is PinFolder);
         PinList.ItemsSource = host.Pins.Start;
         UserName.Text = host.UserName;
+        ArrangeParts(settings);
         ArrangePlaces(settings);
         ScalePins(settings.PinScale);
 
@@ -866,26 +867,57 @@ public partial class StartMenuView : UserControl
     }
 
     /// <summary>
-    /// The column of places as the settings describe it: which side it is on, how wide, how tall its
-    /// entries are, and whether they have icons.
+    /// The menu's three parts side by side in the order the settings give, the list of apps and the places as
+    /// wide as they say, and the search box above or below them.
     /// </summary>
+    private void ArrangeParts(StartMenuSettings settings)
+    {
+        // However wide the list of apps and the places are asked to be, some pinned tiles keep their room.
+        double room = settings.Width - 36 - 170;
+        double apps = Math.Clamp(settings.AppsWidth, 200, Math.Max(200, room - 140));
+        double places = Math.Clamp(settings.PlacesWidth, 140, Math.Max(140, room - apps));
+
+        var parts = settings.Parts;
+        var columns = MenuGrid.ColumnDefinitions;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            columns[i].Width = parts[i] switch
+            {
+                MenuPart.Apps => new GridLength(apps),
+                MenuPart.Places => new GridLength(places),
+                _ => new GridLength(1, GridUnitType.Star),
+            };
+            Grid.SetColumn(PanelOf(parts[i]), i);
+        }
+
+        // The gaps between them. The pinned tiles keep 14 from the list of apps and 10 from the places. The places
+        // keep 12 from the list of apps when the two are side by side, out of their own width.
+        int list = Array.IndexOf(parts, MenuPart.Apps), pins = Array.IndexOf(parts, MenuPart.Pinned),
+            side = Array.IndexOf(parts, MenuPart.Places);
+        double Gap(int place) => place < 0 || place >= parts.Length ? 0 : parts[place] == MenuPart.Apps ? 14 : 10;
+        PinsPanel.Margin = new Thickness(Gap(pins - 1), 0, Gap(pins + 1), 0);
+        PlacesPanel.Margin = new Thickness(list == side - 1 ? 12 : 0, 0, list == side + 1 ? 12 : 0, 0);
+        UserName.MaxWidth = places - 62;
+
+        bool below = settings.SearchBox == SearchBoxPlace.Bottom;
+        var rows = MenuGrid.RowDefinitions;
+        rows[below ? 1 : 0].Height = GridLength.Auto;
+        rows[below ? 0 : 1].Height = new GridLength(1, GridUnitType.Star);
+        Grid.SetRow(SearchBar, below ? 1 : 0);
+        SearchBar.Margin = below ? new Thickness(0, 16, 0, 0) : new Thickness(0, 0, 0, 16);
+        foreach (var part in parts) Grid.SetRow(PanelOf(part), below ? 0 : 1);
+    }
+
+    private FrameworkElement PanelOf(MenuPart part) => part switch
+    {
+        MenuPart.Apps => AppsPanel,
+        MenuPart.Pinned => PinsPanel,
+        _ => PlacesPanel,
+    };
+
+    /// <summary>The list of places as the settings describe it: how tall its entries are, and whether they have icons.</summary>
     private void ArrangePlaces(StartMenuSettings settings)
     {
-        // However wide it is asked to be, the column leaves room for the app list and some pinned tiles.
-        double width = Math.Clamp(settings.PlacesWidth, 140, Math.Max(140, settings.Width - 36 - 270 - 170));
-        bool left = settings.PlacesSide == PlacesSide.Left;
-
-        var columns = MenuGrid.ColumnDefinitions;
-        columns[left ? 0 : 2].Width = new GridLength(width);
-        columns[left ? 1 : 0].Width = new GridLength(270);
-        columns[left ? 2 : 1].Width = new GridLength(1, GridUnitType.Star);
-        Grid.SetColumn(PlacesPanel, left ? 0 : 2);
-        Grid.SetColumn(AppsPanel, left ? 1 : 0);
-        Grid.SetColumn(PinsPanel, left ? 2 : 1);
-        PlacesPanel.Margin = left ? new Thickness(0, 0, 12, 0) : default;
-        PinsPanel.Margin = left ? new Thickness(14, 0, 0, 0) : new Thickness(14, 0, 10, 0);
-        UserName.MaxWidth = width - 62;
-
         // An entry's icon and text grow and shrink with its height; 36 is the usual one.
         double row = Math.Clamp(settings.PlacesRowHeight, 28, 52);
         double glyph = Math.Round(row * 0.44);
@@ -1015,6 +1047,18 @@ public partial class StartMenuView : UserControl
     internal void ShowFolder(PinFolder? folder, bool animate = false) => OpenFolder(folder, animate);
 
     internal PinFolder? ShownFolder => _openFolder;
+
+    /// <summary>Where one of the three parts is, in the menu's own terms, as drawn.</summary>
+    internal Rect PartPlace(MenuPart part) => PlaceOf(PanelOf(part));
+
+    /// <summary>Where the search box is, in the menu's own terms, as drawn.</summary>
+    internal Rect SearchPlace() => PlaceOf(SearchBar);
+
+    private Rect PlaceOf(FrameworkElement element)
+    {
+        UpdateLayout();
+        return element.TransformToVisual(this).TransformBounds(new Rect(element.RenderSize));
+    }
 
     /// <summary>
     /// Drops a tile, or an app's pin path, on a tile shown as a drag would: that far across it (0 to 1), halfway down.

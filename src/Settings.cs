@@ -92,11 +92,32 @@ public enum PictureShape
     Circle,
 }
 
-/// <summary>Which side of the start menu the column of places is on.</summary>
+/// <summary>
+/// Which side of the start menu the column of places is on. This was the only choice before the parts could go
+/// in any order, and it still counts while no order is chosen: see <see cref="StartMenuSettings.Order"/>.
+/// </summary>
 public enum PlacesSide
 {
     Right,
     Left,
+}
+
+/// <summary>One of the three parts of the start menu that sit side by side.</summary>
+public enum MenuPart
+{
+    /// <summary>The list of every app, which also shows what a search finds.</summary>
+    Apps,
+    /// <summary>The pinned tiles.</summary>
+    Pinned,
+    /// <summary>The account button, the list of places, and the settings and power buttons.</summary>
+    Places,
+}
+
+/// <summary>Where the start menu's search box is: above its three parts, or below them.</summary>
+public enum SearchBoxPlace
+{
+    Top,
+    Bottom,
 }
 
 /// <summary>
@@ -490,6 +511,38 @@ public sealed class StartMenuSettings
 
     public int Height { get; set; } = 640;
 
+    /// <summary>
+    /// The three parts of the menu from left to right. Left out, the list of apps and the pinned tiles are side by
+    /// side with the places where <see cref="PlacesSide"/> says, which is all there was to choose before.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<MenuPart>? Order { get; set; }
+
+    /// <summary>The parts from left to right: the order chosen, or the one <see cref="PlacesSide"/> gives while none is.</summary>
+    [JsonIgnore]
+    public MenuPart[] Parts => Order?.ToArray() ?? (PlacesSide == PlacesSide.Left
+        ? new[] { MenuPart.Places, MenuPart.Apps, MenuPart.Pinned }
+        : new[] { MenuPart.Apps, MenuPart.Pinned, MenuPart.Places });
+
+    /// <summary>Puts a part in a place, 0 to 2 from the left. The part that was there takes the place it leaves.</summary>
+    public void MovePart(MenuPart part, int place)
+    {
+        var parts = Parts.ToList();
+        int from = parts.IndexOf(part);
+        if (from < 0 || place < 0 || place >= parts.Count || place == from) return;
+        (parts[from], parts[place]) = (parts[place], parts[from]);
+        Order = parts;
+    }
+
+    /// <summary>Whether a list names each of the three parts once, as an order must.</summary>
+    internal static bool IsOrder(List<MenuPart> parts) =>
+        parts.Count == 3 && Enum.GetValues<MenuPart>().All(parts.Contains);
+
+    public SearchBoxPlace SearchBox { get; set; } = SearchBoxPlace.Top;
+
+    /// <summary>Width of the list of apps. 200 to 420.</summary>
+    public int AppsWidth { get; set; } = 270;
+
     public Appearance Appearance { get; set; } = Appearance.Acrylic;
 
     public string Tint { get; set; } = "#CC1C1C1C";
@@ -825,6 +878,9 @@ public sealed class Settings
         settings.StartMenu.PlacesWidth = Math.Clamp(settings.StartMenu.PlacesWidth, 140, 340);
         settings.StartMenu.PlacesRowHeight = Math.Clamp(settings.StartMenu.PlacesRowHeight, 28, 52);
         settings.StartMenu.PinScale = Math.Clamp(settings.StartMenu.PinScale, 70, 150);
+        settings.StartMenu.AppsWidth = Math.Clamp(settings.StartMenu.AppsWidth, 200, 420);
+        // A hand-edited order with a part missing or named twice is no order: the menu is laid out as with none.
+        if (settings.StartMenu.Order is { } order && !StartMenuSettings.IsOrder(order)) settings.StartMenu.Order = null;
         settings.Weather ??= new WeatherSettings();
         settings.Weather.Place ??= "";
         settings.Weather.RefreshMinutes = Math.Clamp(settings.Weather.RefreshMinutes, 5, 240);

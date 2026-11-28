@@ -215,7 +215,8 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-            <!-- Apps, pinned, places. ArrangePlaces sets the widths, and swaps them when the places go on the left. -->
+            <!-- All apps, pinned, places. ArrangeParts puts them in the order the settings give and sets the widths,
+                 and puts the search box above or below them. -->
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="270"/>
                 <ColumnDefinition Width="*"/>
@@ -223,7 +224,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Search -->
-            <Border Grid.ColumnSpan="3" Height="38" Margin="0,0,0,16" CornerRadius="6" Background="#1FFFFFFF"
+            <Border x:Name="SearchBar" Grid.ColumnSpan="3" Height="38" Margin="0,0,0,16" CornerRadius="6" Background="#1FFFFFFF"
                     BorderBrush="#30FFFFFF" BorderThickness="1">
                 <Grid>
                     <Grid.ColumnDefinitions>

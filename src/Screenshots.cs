@@ -264,6 +264,28 @@ internal static partial class SelfTest
                 }
             });
 
+            // The parts in another order, with the search box below them. Made in memory only, and put back after.
+            await Try("start-menu-rearranged.png", async () =>
+            {
+                var start = Settings.Current.StartMenu;
+                var before = (start.Order, start.SearchBox);
+                start.Order = new List<MenuPart> { MenuPart.Places, MenuPart.Pinned, MenuPart.Apps };
+                start.SearchBox = SearchBoxPlace.Bottom;
+                var menu = new StartMenuView(host, () => { }) { Width = start.Width, Height = start.Height };
+                var stage = new Stage(menu, start.Width + 40, start.Height + 40);
+                try
+                {
+                    await Task.Delay(2500);
+                    stage.Save(File("start-menu-rearranged.png"));
+                }
+                finally
+                {
+                    stage.Close();
+                    menu.Detach();
+                    (start.Order, start.SearchBox) = before;
+                }
+            });
+
             // A folder among the pins, then open. Made in memory only, and the pins put back after.
             await Try("start-menu-folder.png", async () =>
             {
