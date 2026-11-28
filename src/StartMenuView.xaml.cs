@@ -64,6 +64,9 @@ public partial class StartMenuView : UserControl
         PinList.ItemsSource = host.Pins.Start;
         UserName.Text = host.UserName;
         ArrangeParts(settings);
+        // On a screen narrower than the menu is set to be, the menu is narrower too: its parts are sized again for
+        // the width it gets.
+        SizeChanged += (_, e) => { if (e.WidthChanged) SizeParts(settings, e.NewSize.Width); };
         ArrangePlaces(settings);
         ScalePins(settings.PinScale);
 
@@ -872,23 +875,9 @@ public partial class StartMenuView : UserControl
     /// </summary>
     private void ArrangeParts(StartMenuSettings settings)
     {
-        // However wide the list of apps and the places are asked to be, some pinned tiles keep their room.
-        double room = settings.Width - 36 - 170;
-        double apps = Math.Clamp(settings.AppsWidth, 200, Math.Max(200, room - 140));
-        double places = Math.Clamp(settings.PlacesWidth, 140, Math.Max(140, room - apps));
-
-        var parts = settings.Parts;
-        var columns = MenuGrid.ColumnDefinitions;
-        for (int i = 0; i < parts.Length; i++)
-        {
-            columns[i].Width = parts[i] switch
-            {
-                MenuPart.Apps => new GridLength(apps),
-                MenuPart.Places => new GridLength(places),
-                _ => new GridLength(1, GridUnitType.Star),
-            };
-            Grid.SetColumn(PanelOf(parts[i]), i);
-        }
+        var parts = _parts = settings.Parts;
+        for (int i = 0; i < parts.Length; i++) Grid.SetColumn(PanelOf(parts[i]), i);
+        SizeParts(settings, settings.Width);
 
         // The gaps between them. The pinned tiles keep 14 from the list of apps and 10 from the places. The places
         // keep 12 from the list of apps when the two are side by side, out of their own width.
@@ -897,7 +886,6 @@ public partial class StartMenuView : UserControl
         double Gap(int place) => place < 0 || place >= parts.Length ? 0 : parts[place] == MenuPart.Apps ? 14 : 10;
         PinsPanel.Margin = new Thickness(Gap(pins - 1), 0, Gap(pins + 1), 0);
         PlacesPanel.Margin = new Thickness(list == side - 1 ? 12 : 0, 0, list == side + 1 ? 12 : 0, 0);
-        UserName.MaxWidth = places - 62;
 
         bool below = settings.SearchBox == SearchBoxPlace.Bottom;
         var rows = MenuGrid.RowDefinitions;
@@ -906,6 +894,33 @@ public partial class StartMenuView : UserControl
         Grid.SetRow(SearchBar, below ? 1 : 0);
         SearchBar.Margin = below ? new Thickness(0, 16, 0, 0) : new Thickness(0, 0, 0, 16);
         foreach (var part in parts) Grid.SetRow(PanelOf(part), below ? 0 : 1);
+    }
+
+    /// <summary>The parts from left to right, as this menu was arranged.</summary>
+    private MenuPart[] _parts = Array.Empty<MenuPart>();
+
+    /// <summary>
+    /// Makes the list of apps and the places as wide as the settings say, in a menu this wide. However wide they
+    /// are asked to be, some pinned tiles keep their room. The width is the menu's own, which is less than the
+    /// settings say on a screen too narrow for it.
+    /// </summary>
+    private void SizeParts(StartMenuSettings settings, double width)
+    {
+        double room = width - 36 - 170;
+        double apps = Math.Clamp(settings.AppsWidth, 200, Math.Max(200, room - 140));
+        double places = Math.Clamp(settings.PlacesWidth, 140, Math.Max(140, room - apps));
+
+        var columns = MenuGrid.ColumnDefinitions;
+        for (int i = 0; i < _parts.Length; i++)
+        {
+            columns[i].Width = _parts[i] switch
+            {
+                MenuPart.Apps => new GridLength(apps),
+                MenuPart.Places => new GridLength(places),
+                _ => new GridLength(1, GridUnitType.Star),
+            };
+        }
+        UserName.MaxWidth = places - 62;
     }
 
     private FrameworkElement PanelOf(MenuPart part) => part switch

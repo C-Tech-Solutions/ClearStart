@@ -88,9 +88,11 @@ internal static partial class SelfTest
             // gaps between them, and the search box above or below. The widths are what the settings ask for, or
             // what is left of that once the pinned tiles have their room.
             async Task DrawnAsync(MenuPart[] parts, bool chosen, SearchBoxPlace search, int width, int apps, int places,
-                double appsWide, double placesWide)
+                double appsWide, double placesWide, int? shown = null)
             {
-                string name = $"startmenu-layout-{string.Join("-", parts).ToLowerInvariant()}-{width}.png";
+                // As wide as the settings say, or as wide as a narrower screen would leave it.
+                int drawn = shown ?? width;
+                string name = $"startmenu-layout-{string.Join("-", parts).ToLowerInvariant()}-{drawn}.png";
                 // Not chosen: the order comes from the older side alone. Chosen: the older side says the opposite.
                 bool placesFirst = parts[0] == L;
                 settings.Order = chosen ? parts.ToList() : null;
@@ -100,8 +102,8 @@ internal static partial class SelfTest
                 settings.AppsWidth = apps;
                 settings.PlacesWidth = places;
 
-                var view = new StartMenuView(host, () => { }) { Width = settings.Width, Height = settings.Height };
-                var stage = new Stage(view, settings.Width + 40, settings.Height + 40);
+                var view = new StartMenuView(host, () => { }) { Width = drawn, Height = settings.Height };
+                var stage = new Stage(view, drawn + 40, settings.Height + 40);
                 try
                 {
                     await Task.Delay(1500);
@@ -163,6 +165,9 @@ internal static partial class SelfTest
             await DrawnAsync(new[] { P, L, A }, true, Top, 940, 420, 180, 420, 180);
             // The narrowest menu, with more asked of both widths than it has: the pinned tiles keep their room.
             await DrawnAsync(new[] { L, P, A }, true, Top, 640, 420, 340, 294, 140);
+            // A menu set wider than its screen has room for, which is drawn as wide as the screen leaves it: the
+            // parts are sized for that width, not for the one in the settings.
+            await DrawnAsync(new[] { P, A, L }, true, Top, 940, 420, 340, 354, 140, shown: 700);
 
             // The settings page's own rows: a click moves the part, and the other rows show where the rest went.
             settings.Order = null;

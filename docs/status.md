@@ -143,7 +143,7 @@ as each one says:
 - **The start menu's layout:** all apps, the pinned tiles and the places can each go on the left,
   in the middle or on the right, the search box can go below them, and the list of apps has a width
   of its own, under **Settings → Start menu → Layout**. The self-test reads the new settings and
-  settings files from before them, draws the menu in seven layouts and checks where each part and
+  settings files from before them, draws the menu in eight layouts and checks where each part and
   the search box end up, and clicks the rows on a settings page of its own. Nobody has re-arranged
   the menu on a running ClearStart yet, and searching, dragging tiles and opening a folder have not
   been tried in a re-arranged menu.
