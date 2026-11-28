@@ -906,10 +906,7 @@ public partial class StartMenuView : UserControl
     /// </summary>
     private void SizeParts(StartMenuSettings settings, double width)
     {
-        double room = width - 36 - 170;
-        double apps = Math.Clamp(settings.AppsWidth, 200, Math.Max(200, room - 140));
-        double places = Math.Clamp(settings.PlacesWidth, 140, Math.Max(140, room - apps));
-
+        var (apps, places) = PartWidths(settings, width);
         var columns = MenuGrid.ColumnDefinitions;
         for (int i = 0; i < _parts.Length; i++)
         {
@@ -921,6 +918,18 @@ public partial class StartMenuView : UserControl
             };
         }
         UserName.MaxWidth = places - 62;
+    }
+
+    /// <summary>
+    /// How wide the list of apps and the places are in a menu this wide. The pinned tiles have what is left, which
+    /// is never less than 170. The settings page's drawing of the menu uses the same widths.
+    /// </summary>
+    internal static (double Apps, double Places) PartWidths(StartMenuSettings settings, double width)
+    {
+        double room = width - 36 - 170;
+        double apps = Math.Clamp(settings.AppsWidth, 200, Math.Max(200, room - 140));
+        double places = Math.Clamp(settings.PlacesWidth, 140, Math.Max(140, room - apps));
+        return (apps, places);
     }
 
     private FrameworkElement PanelOf(MenuPart part) => part switch

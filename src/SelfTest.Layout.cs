@@ -200,6 +200,72 @@ internal static partial class SelfTest
                 }
 
                 ExpectRows("as it opens", "All apps Left, Pinned apps Middle, Places Right, Search box Top", "Apps Pinned Places");
+
+                // The drawing of the menu above the rows. It shows the settings, and a part dragged in it moves the
+                // others along to make room. Nothing changes until it is let go, and nothing at all after a click or a
+                // drag called off. Its own methods stand in for the mouse, which a test cannot move.
+                page.ScrollForTest(430);
+                var sketch = Inside<LayoutSketch>(page).FirstOrDefault();
+                if (sketch == null)
+                {
+                    Fail("the settings page has no drawing of the menu");
+                    return new { steps };
+                }
+                void ExpectSketch(string what, string wanted, string setting)
+                {
+                    string now = $"{Named(sketch.Showing)}, search {sketch.SearchShowing}";
+                    steps.Add($"drawing, {what}: {now}; settings {Told(settings)}");
+                    if (now != wanted) Fail($"the drawing, {what}, shows {now}, not {wanted}");
+                    if (Told(settings) != setting) Fail($"the drawing, {what}, left the settings {Told(settings)}, not {setting}");
+                }
+                // Once everything has stopped sliding: the parts side by side in the order the settings give, together
+                // as wide as the search box, and the search box above or below them.
+                async Task ExpectDrawnAsync(string what)
+                {
+                    await Task.Delay(400);
+                    var box = sketch.SearchPlace();
+                    var parts = settings.Parts;
+                    var at = parts.Select(sketch.PartPlace).ToArray();
+                    steps.Add($"drawing, {what}: " + string.Join("; ", parts.Select((part, i) => $"{part} {at[i].Left:0.#} to {at[i].Right:0.#}"))
+                        + $"; parts {at[0].Top:0.#} to {at[0].Bottom:0.#}, search {box.Top:0.#} to {box.Bottom:0.#}");
+                    static bool Lined(double one, double other) => Math.Abs(one - other) < 0.6;
+                    bool inOrder = Lined(at[0].Left, box.Left) && Lined(at[2].Right, box.Right)
+                        && at[0].Right < at[1].Left && at[1].Right < at[2].Left
+                        && at.All(part => Lined(part.Top, at[0].Top) && Lined(part.Height, at[0].Height));
+                    bool searchPlaced = settings.SearchBox == Top ? box.Bottom < at[0].Top : at[0].Bottom < box.Top;
+                    if (!inOrder || !searchPlaced) Fail($"the drawing, {what}, does not show the parts where the settings have them");
+                }
+                static Point Middle(Rect place) => new(place.Left + (place.Width / 2), place.Top + (place.Height / 2));
+                // Takes hold of a part or the search box and drags it this far, in a few steps as a hand would.
+                bool Dragged(Point from, Point to)
+                {
+                    if (!sketch.Press(from)) return false;
+                    for (int step = 1; step <= 4; step++)
+                    {
+                        sketch.Drag(new Point(from.X + ((to.X - from.X) * step / 4), from.Y + ((to.Y - from.Y) * step / 4)));
+                    }
+                    return true;
+                }
+                const string AsItOpens = "Apps Pinned Places, not chosen, search Top, apps 270";
+
+                await ExpectDrawnAsync("as it opens");
+                ExpectSketch("as it opens", "Apps Pinned Places, search Top", AsItOpens);
+                // A click that is no drag changes nothing, so the order does not even count as chosen.
+                if (!sketch.Press(Middle(sketch.PartPlace(P)))) Fail("the drawing did not take hold of the pinned apps");
+                sketch.Release();
+                ExpectSketch("after a click", "Apps Pinned Places, search Top", AsItOpens);
+                // All apps held at the right end: the others have moved along to the left, and the settings wait.
+                var start = Middle(sketch.PartPlace(A));
+                if (!Dragged(start, new Point(sketch.SearchPlace().Right - 4, start.Y))) Fail("the drawing did not take hold of all apps");
+                ExpectSketch("all apps held at the right", "Pinned Places Apps, search Top", AsItOpens);
+                if (sketch.PartPlace(A).Right > sketch.SearchPlace().Right + 0.6) Fail("the drawing let all apps go past the menu's edge");
+                await Task.Delay(400);
+                pageStage.Save(Path.Combine(directory, "settings-startmenu-drag.png"));
+                // Called off, as Escape does: everything goes back, and the settings are as they were.
+                sketch.Cancel();
+                ExpectSketch("the drag called off", "Apps Pinned Places, search Top", AsItOpens);
+                await ExpectDrawnAsync("the drag called off");
+
                 Click("All apps", "Right");
                 ExpectRows("all apps moved to the right", "All apps Right, Pinned apps Middle, Places Left, Search box Top",
                     "Places Pinned Apps");
@@ -211,6 +277,42 @@ internal static partial class SelfTest
                 page.ScrollForTest(430);
                 await Task.Delay(200);
                 pageStage.Save(Path.Combine(directory, "settings-startmenu-layout.png"));
+
+                // The drawing follows the rows.
+                ExpectSketch("after the rows were clicked", "Pinned Places Apps, search Bottom",
+                    "Pinned Places Apps, chosen, search Bottom, apps 270");
+                await ExpectDrawnAsync("after the rows were clicked");
+                // The pinned apps dragged from the left to the right end and let go: the others move along, where the
+                // rows would have swapped the pinned apps with all apps.
+                start = Middle(sketch.PartPlace(P));
+                if (Dragged(start, new Point(sketch.SearchPlace().Right - 4, start.Y))) sketch.Release();
+                else Fail("the drawing did not take hold of the pinned apps");
+                ExpectSketch("the pinned apps dragged to the right", "Places Apps Pinned, search Bottom",
+                    "Places Apps Pinned, chosen, search Bottom, apps 270");
+                ExpectRows("the pinned apps dragged to the right",
+                    "All apps Middle, Pinned apps Right, Places Left, Search box Bottom", "Places Apps Pinned");
+                await ExpectDrawnAsync("the pinned apps dragged to the right");
+                // The search box dragged up past the parts and let go.
+                start = Middle(sketch.SearchPlace());
+                if (Dragged(start, new Point(start.X, sketch.PartPlace(L).Top))) sketch.Release();
+                else Fail("the drawing did not take hold of the search box");
+                ExpectSketch("the search box dragged up", "Places Apps Pinned, search Top", "Places Apps Pinned, chosen, search Top, apps 270");
+                ExpectRows("the search box dragged up", "All apps Middle, Pinned apps Right, Places Left, Search box Top",
+                    "Places Apps Pinned");
+                await ExpectDrawnAsync("the search box dragged up");
+                // A part dragged a little, not far enough to go to another place, changes nothing when it is let go.
+                start = Middle(sketch.PartPlace(L));
+                if (Dragged(start, new Point(start.X + 12, start.Y + 5))) sketch.Release();
+                else Fail("the drawing did not take hold of the places");
+                ExpectSketch("the places dragged a little", "Places Apps Pinned, search Top", "Places Apps Pinned, chosen, search Top, apps 270");
+                // A wider list of apps is drawn wider.
+                double narrower = sketch.PartPlace(A).Width;
+                settings.AppsWidth = 400;
+                page.LoadValues();
+                await ExpectDrawnAsync("with the list of apps 400 wide");
+                double wider = sketch.PartPlace(A).Width;
+                steps.Add($"drawing, all apps 270 then 400 wide: {narrower:0.#} then {wider:0.#} across");
+                if (wider < narrower * 1.3) Fail($"the drawing shows a list of apps 400 wide {wider:0.#} across, against {narrower:0.#} for 270");
             }
             finally
             {

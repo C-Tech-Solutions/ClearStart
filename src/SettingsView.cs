@@ -456,6 +456,10 @@ internal sealed partial class SettingsView : UserControl
                 value => $"{value:0}%", SettingsChange.StartMenu)));
 
         page.Children.Add(Group("Layout"));
+        var sketch = new LayoutSketch(() => StartMenu, apply => Change(apply, SettingsChange.StartMenu));
+        _loaders.Add(sketch.Load);
+        page.Children.Add(WideRow("Arrange the menu",
+            "Drag a part to the left or the right, or the search box to the top or the bottom", sketch));
         foreach (var (part, title, note) in new (MenuPart, string, string?)[]
         {
             (MenuPart.Apps, "All apps", "The list of every app, which also shows what a search finds"),
@@ -473,7 +477,8 @@ internal sealed partial class SettingsView : UserControl
         page.Children.Add(Row("All apps width", null,
             SliderWith(200, 420, 10, () => StartMenu.AppsWidth, value => StartMenu.AppsWidth = (int)value,
                 value => $"{value:0} px", SettingsChange.StartMenu)));
-        page.Children.Add(Hint("Moving a part swaps it with the part that was in that place."));
+        page.Children.Add(Hint("Choosing a place for a part in the rows swaps it with the part that was there. " +
+            "Dragging it in the drawing moves the others along to make room."));
 
         page.Children.Add(Group("Look"));
         AddLookRows(page, "Start menu", look);
@@ -669,7 +674,7 @@ internal sealed partial class SettingsView : UserControl
         look.SetTint(Settings.ColorText(tint));
     }
 
-    private static Color AccentColor()
+    internal static Color AccentColor()
     {
         var accent = SystemParameters.WindowGlassColor;
         return Color.FromRgb(accent.R, accent.G, accent.B);
