@@ -144,9 +144,12 @@ as each one says:
   in the middle or on the right, the search box can go below them, and the list of apps has a width
   of its own, under **Settings → Start menu → Layout**. The self-test reads the new settings and
   settings files from before them, draws the menu in eight layouts and checks where each part and
-  the search box end up, and clicks the rows on a settings page of its own. Nobody has re-arranged
-  the menu on a running ClearStart yet, and searching, dragging tiles and opening a folder have not
-  been tried in a re-arranged menu.
+  the search box end up, and clicks the rows on a settings page of its own. A test build was tried
+  by hand on a desktop: the menu re-arranged with the rows, and searching, dragging a tile and
+  opening a folder in the re-arranged menu, all worked. The drawing of the menu at the top of the
+  Layout group, to drag the parts and the search box in, came after that. The self-test drags in
+  it, lets go, calls a drag off and clicks without dragging, and checks the settings, the rows and
+  where the drawing puts everything; nobody has dragged in it with a mouse yet.
 - **Panels on a shorter screen:** Windows makes quick settings and the notifications and calendar
   as tall as its main screen. Both now go in the corner of the clicked bar's work area, worked out
   from the work area alone, so they open in the same place every time; by a bar on the bottom, one

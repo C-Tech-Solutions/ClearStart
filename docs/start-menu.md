@@ -101,11 +101,17 @@ To draw all the tiles bigger or smaller, use **Settings → Start menu → Pinne
 
 All apps, the pinned tiles and the places sit side by side, and each can go on the left, in the
 middle or on the right. The search box can go below them instead of above. Choose under **Settings
-→ Start menu → Layout**:
+→ Start menu → Layout**.
+
+At the top of that group is a drawing of the menu. Drag a part to the left or the right, or the
+search box to the top or the bottom. The other parts slide aside to show where it will go, and the
+menu changes when you let go. To leave everything as it was, press Esc before you let go.
+
+The rows below the drawing do the same from the keyboard:
 
 | Setting | What it does |
 | --- | --- |
-| All apps, Pinned apps, Places | Left, Middle or Right for each. Moving a part swaps it with the part that was in that place |
+| All apps, Pinned apps, Places | Left, Middle or Right for each. Choosing a place swaps the part with the one that was there, where dragging it in the drawing moves the others along |
 | Search box | Top or Bottom: above the three parts, or below them |
 | All apps width | How wide the list of apps is, 200 to 420. A narrow menu narrows it further, to leave room for the pinned tiles |
 
