@@ -33,6 +33,12 @@ its failure recovery still needs desktop testing.
 > Windows taskbar and hides nothing, and **live mode**, where ClearStart takes the Windows
 > taskbar's place. Start with the preview. [Where it stands](docs/status.md) has the full list.
 
+Version 0.17.0 lets the start menu be re-arranged, under **Settings → Start menu → Layout**: all
+apps, the pinned tiles and the places can go in any order, the search box can go above or below
+them, and the list of apps has a width of its own. The parts can be dragged in a drawing of the
+menu there, or placed with the rows under it. On a desktop, a test build was tried by hand: the
+rows, then searching, dragging a tile and opening a folder in the re-arranged menu, and dragging
+in the drawing.
 Version 0.16.0 fits quick settings and the notifications and calendar to a screen shorter than
 the main one, where 0.15.0 let them run off the bottom: quick settings is made as tall as the
 screen, and the notifications keep their height, lined up with the bottom so the calendar shows.
