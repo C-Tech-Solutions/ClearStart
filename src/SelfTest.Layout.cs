@@ -171,8 +171,9 @@ internal static partial class SelfTest
             settings.Width = 940;
             settings.AppsWidth = 270;
             settings.PlacesWidth = 180;
-            var page = new SettingsView(host, SettingsPage.StartMenu) { Width = 880, Height = 1960 };
-            var pageStage = new Stage(page, 880, 1960);
+            // At about the size the window opens at, scrolled to the Layout rows for the picture.
+            var page = new SettingsView(host, SettingsPage.StartMenu) { Width = 880, Height = 700 };
+            var pageStage = new Stage(page, 880, 700);
             try
             {
                 await Task.Delay(400);
@@ -202,6 +203,8 @@ internal static partial class SelfTest
                 ExpectRows("the pinned apps moved to the left and the search box below",
                     "All apps Right, Pinned apps Left, Places Middle, Search box Bottom", "Pinned Places Apps");
                 if (settings.SearchBox != Bottom) Fail("the settings page did not put the search box below");
+                page.ScrollForTest(430);
+                await Task.Delay(200);
                 pageStage.Save(Path.Combine(directory, "settings-startmenu-layout.png"));
             }
             finally
