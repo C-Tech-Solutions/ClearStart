@@ -122,14 +122,14 @@ internal sealed class LayoutSketch : Border
         _canvas.SizeChanged += (_, _) => Place(animate: false);
     }
 
-    /// <summary>Shows the settings as they are now. A drag under way is called off.</summary>
+    /// <summary>
+    /// Shows the settings as they are now. While a part or the search box is held, the drag goes on: the page also
+    /// loads every control when a box for a place loses the keyboard, as it does to this drawing when a part is taken
+    /// hold of. Letting go or calling the drag off loads the settings then.
+    /// </summary>
     public void Load()
     {
-        if (Holding)
-        {
-            Unhold();
-            if (_canvas.IsMouseCaptured) _canvas.ReleaseMouseCapture();
-        }
+        if (Holding) return;
         var menu = _menu();
         _order = menu.Parts;
         _searchPlace = menu.SearchBox;
@@ -210,13 +210,15 @@ internal sealed class LayoutSketch : Border
         // applied, the page loads every control again, and this drawing with it.
         if (moved && part != null && !order.SequenceEqual(menu.Parts)) _change(() => menu.Order = order.ToList());
         else if (moved && search && place != menu.SearchBox) _change(() => menu.SearchBox = place);
-        else Place(animate: true);
+        else Load();
     }
 
     /// <summary>Calls the drag off: everything goes back to where the settings have it.</summary>
     internal void Cancel()
     {
         if (!Holding) return;
+        Unhold();
+        if (_canvas.IsMouseCaptured) _canvas.ReleaseMouseCapture();
         Load();
     }
 
@@ -305,7 +307,8 @@ internal sealed class LayoutSketch : Border
 
     /// <summary>
     /// Moves a piece, sliding it there or putting it there at once. All that slide at the same moment take the same
-    /// time with the same easing, so pieces that are side by side stay side by side on the way.
+    /// time with the same easing, so pieces that are side by side stay side by side on the way. With Windows' animation
+    /// effects off, nothing slides.
     /// </summary>
     private static void Move(FrameworkElement piece, double left, double top, double width, bool animate)
     {
@@ -315,7 +318,7 @@ internal sealed class LayoutSketch : Border
 
         void To(DependencyProperty property, double value)
         {
-            if (animate && !double.IsNaN((double)piece.GetValue(property)))
+            if (animate && Motion.On && !double.IsNaN((double)piece.GetValue(property)))
             {
                 piece.BeginAnimation(property, new DoubleAnimation(value, SlideTime) { EasingFunction = Ease });
             }

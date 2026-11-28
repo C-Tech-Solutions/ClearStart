@@ -237,9 +237,10 @@ internal static partial class SelfTest
                 }
                 static Point Middle(Rect place) => new(place.Left + (place.Width / 2), place.Top + (place.Height / 2));
                 // Takes hold of a part or the search box and drags it this far, in a few steps as a hand would.
-                bool Dragged(Point from, Point to)
+                bool Dragged(Point from, Point to, Action? held = null)
                 {
                     if (!sketch.Press(from)) return false;
+                    held?.Invoke();
                     for (int step = 1; step <= 4; step++)
                     {
                         sketch.Drag(new Point(from.X + ((to.X - from.X) * step / 4), from.Y + ((to.Y - from.Y) * step / 4)));
@@ -305,6 +306,16 @@ internal static partial class SelfTest
                 if (Dragged(start, new Point(start.X + 12, start.Y + 5))) sketch.Release();
                 else Fail("the drawing did not take hold of the places");
                 ExpectSketch("the places dragged a little", "Places Apps Pinned, search Top", "Places Apps Pinned, chosen, search Top, apps 270");
+                // The page loads every control again while a part is held, as it does when a box for a place loses the
+                // keyboard to the drawing: the drag goes on, and letting go applies it.
+                start = Middle(sketch.PartPlace(A));
+                if (Dragged(start, new Point(sketch.SearchPlace().Left + 4, start.Y), page.LoadValues)) sketch.Release();
+                else Fail("the drawing did not take hold of all apps");
+                ExpectSketch("all apps dragged to the left, with the page loaded again on the way", "Apps Places Pinned, search Top",
+                    "Apps Places Pinned, chosen, search Top, apps 270");
+                ExpectRows("all apps dragged to the left, with the page loaded again on the way",
+                    "All apps Left, Pinned apps Right, Places Middle, Search box Top", "Apps Places Pinned");
+                await ExpectDrawnAsync("all apps dragged to the left");
                 // A wider list of apps is drawn wider.
                 double narrower = sketch.PartPlace(A).Width;
                 settings.AppsWidth = 400;
