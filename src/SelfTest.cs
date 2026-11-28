@@ -530,7 +530,7 @@ internal static partial class SelfTest
                 {
                     [SettingsPage.Appearance] = 1060,
                     [SettingsPage.Taskbar] = 1710 + 210 * screens.Count,
-                    [SettingsPage.StartMenu] = 1620,
+                    [SettingsPage.StartMenu] = 1960,
                     [SettingsPage.Weather] = 860,
                     [SettingsPage.About] = 960,
                 };
@@ -1400,7 +1400,7 @@ internal static partial class SelfTest
 
                 // The list of places, arranged other ways. Changed in memory only and put back; nothing is saved.
                 var before = (menuSettings.Places, menuSettings.ShowPlaces, menuSettings.PlacesSide,
-                    menuSettings.PlacesWidth, menuSettings.PlacesRowHeight, menuSettings.PlacesShowIcons);
+                    menuSettings.PlacesWidth, menuSettings.PlacesRowHeight, menuSettings.PlacesShowIcons, menuSettings.Order);
                 async Task DrawMenuAsync(string name)
                 {
                     var view = new StartMenuView(host, () => { }) { Width = menuSettings.Width, Height = menuSettings.Height };
@@ -1424,12 +1424,14 @@ internal static partial class SelfTest
                     places.Add(PlaceEntry.Divider());
                     places.Add(PlaceEntry.Of("A place with a name far too long to fit in its column", "C:\\", 0xE774));
                     menuSettings.Places = places;
+                    // No order chosen, so the side counts, as in a settings file from before there was one.
+                    menuSettings.Order = null;
                     menuSettings.PlacesSide = PlacesSide.Left;
                     menuSettings.PlacesWidth = 240;
                     menuSettings.PlacesRowHeight = 48;
                     await DrawMenuAsync("startmenu-places-left.png");
-                    var page = new SettingsView(host, SettingsPage.StartMenu) { Width = 880, Height = 1760 };
-                    await DrawAsync(page, 880, 1760, Path.Combine(directory, "settings-startmenu-divider.png"));
+                    var page = new SettingsView(host, SettingsPage.StartMenu) { Width = 880, Height = 2100 };
+                    await DrawAsync(page, 880, 2100, Path.Combine(directory, "settings-startmenu-divider.png"));
 
                     // Narrow, short rows, names only, and more of them than fit: the list should scroll.
                     menuSettings.Places = Enumerable.Range(1, 3).SelectMany(_ => StartMenuSettings.DefaultPlaces()).ToList();
@@ -1445,14 +1447,17 @@ internal static partial class SelfTest
                     // An empty list, as the settings page shows it.
                     menuSettings.ShowPlaces = true;
                     menuSettings.Places = new List<PlaceEntry>();
-                    var empty = new SettingsView(host, SettingsPage.StartMenu) { Width = 880, Height = 1300 };
-                    await DrawAsync(empty, 880, 1300, Path.Combine(directory, "settings-startmenu-empty.png"));
+                    var empty = new SettingsView(host, SettingsPage.StartMenu) { Width = 880, Height = 1640 };
+                    await DrawAsync(empty, 880, 1640, Path.Combine(directory, "settings-startmenu-empty.png"));
                 }
                 finally
                 {
                     (menuSettings.Places, menuSettings.ShowPlaces, menuSettings.PlacesSide,
-                        menuSettings.PlacesWidth, menuSettings.PlacesRowHeight, menuSettings.PlacesShowIcons) = before;
+                        menuSettings.PlacesWidth, menuSettings.PlacesRowHeight, menuSettings.PlacesShowIcons,
+                        menuSettings.Order) = before;
                 }
+
+                report["menuLayout"] = await CheckMenuLayoutAsync(host, directory, errors);
             }
             catch (Exception ex)
             {

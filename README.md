@@ -112,7 +112,7 @@ be dragged onto them. Its gear opens Windows Settings.
 | **One button per app** | All of an app's windows sit behind one button. Rest the mouse on it for live previews. |
 | **Start where you want it** | With the apps, in the corner, at the far end, or hidden, monitor by monitor. Fifteen designs, including a word or a picture of your own. |
 | **Pinned apps, bar by bar** | On every bar, on the main bar only, or a chosen few on each. |
-| **A start menu that is yours** | Search, all apps, pinned tiles, and a list of places you can edit line by line. |
+| **A start menu that is yours** | Search, all apps, pinned tiles, and a list of places you can edit line by line, laid out in the order you choose. |
 | **Weather on the bar** | Temperature and conditions next to the clock, with a five-day panel. No account needed. |
 | **Sound and network menus** | Switch the output device or open the mixer from a right-click. The network glyph shows wired, Wi-Fi or no connection. |
 | **A real settings window** | Everything in one place, and changes show on the bars as you make them. |

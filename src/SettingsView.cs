@@ -437,7 +437,7 @@ internal sealed partial class SettingsView : UserControl
             () => Settings.Current.StartMenu.Tint, value => Settings.Current.StartMenu.Tint = value,
             StartMenuTint, SettingsChange.StartMenu);
 
-        var page = NewPage("Start menu", "How the menu opens, its size and look, and the list of places beside the pinned apps.");
+        var page = NewPage("Start menu", "How the menu opens, its size, its layout and its look, and the list of places.");
         page.Children.Add(Group("Opening"));
         page.Children.Add(Row("Open with the Windows key",
             "Only while ClearStart has taken the place of the Windows taskbar, not in a preview",
@@ -455,15 +455,37 @@ internal sealed partial class SettingsView : UserControl
             SliderWith(70, 150, 10, () => StartMenu.PinScale, value => StartMenu.PinScale = (int)value,
                 value => $"{value:0}%", SettingsChange.StartMenu)));
 
+        page.Children.Add(Group("Layout"));
+        var sketch = new LayoutSketch(() => StartMenu, apply => Change(apply, SettingsChange.StartMenu));
+        _loaders.Add(sketch.Load);
+        page.Children.Add(WideRow("Arrange the menu",
+            "Drag a part to the left or the right, or the search box to the top or the bottom", sketch));
+        foreach (var (part, title, note) in new (MenuPart, string, string?)[]
+        {
+            (MenuPart.Apps, "All apps", "The list of every app, which also shows what a search finds"),
+            (MenuPart.Pinned, "Pinned apps", null),
+            (MenuPart.Places, "Places", "Your name, the list of places, and the settings and power buttons"),
+        })
+        {
+            page.Children.Add(Row(title, note,
+                Choice(() => Array.IndexOf(StartMenu.Parts, part), place => StartMenu.MovePart(part, place),
+                    SettingsChange.StartMenu, ("Left", 0), ("Middle", 1), ("Right", 2))));
+        }
+        page.Children.Add(Row("Search box", "Above the three parts, or below them",
+            Choice(() => StartMenu.SearchBox, value => StartMenu.SearchBox = value, SettingsChange.StartMenu,
+                ("Top", SearchBoxPlace.Top), ("Bottom", SearchBoxPlace.Bottom))));
+        page.Children.Add(Row("All apps width", null,
+            SliderWith(200, 420, 10, () => StartMenu.AppsWidth, value => StartMenu.AppsWidth = (int)value,
+                value => $"{value:0} px", SettingsChange.StartMenu)));
+        page.Children.Add(Hint("Choosing a place for a part in the rows swaps it with the part that was there. " +
+            "Dragging it in the drawing moves the others along to make room."));
+
         page.Children.Add(Group("Look"));
         AddLookRows(page, "Start menu", look);
 
         page.Children.Add(Group("List of places"));
         page.Children.Add(Row("Show the list of places", "Off: its column keeps only your name, the settings button and the power button",
             Toggle(() => StartMenu.ShowPlaces, value => StartMenu.ShowPlaces = value, SettingsChange.StartMenu)));
-        page.Children.Add(Row("Side", "Which side of the menu its column is on",
-            Choice(() => StartMenu.PlacesSide, value => StartMenu.PlacesSide = value, SettingsChange.StartMenu,
-                ("Left", PlacesSide.Left), ("Right", PlacesSide.Right))));
         page.Children.Add(Row("Column width", null,
             SliderWith(140, 340, 10, () => StartMenu.PlacesWidth, value => StartMenu.PlacesWidth = (int)value,
                 value => $"{value:0} px", SettingsChange.StartMenu)));
@@ -652,7 +674,7 @@ internal sealed partial class SettingsView : UserControl
         look.SetTint(Settings.ColorText(tint));
     }
 
-    private static Color AccentColor()
+    internal static Color AccentColor()
     {
         var accent = SystemParameters.WindowGlassColor;
         return Color.FromRgb(accent.R, accent.G, accent.B);
