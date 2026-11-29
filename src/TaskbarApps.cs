@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using System.Windows.Threading;
 using ManagedShell.WindowsTasks;
 
@@ -380,7 +381,14 @@ internal sealed class TaskbarApps : IDisposable
         }
     }
 
-    /// <summary>A window's program file and/or app id; the first one names its group when no pin claims it.</summary>
+    // The app id of the Store app a window's program is, for a window that names none itself. Asked once a window.
+    private static readonly ConditionalWeakTable<ApplicationWindow, string> PackageIds = new();
+
+    /// <summary>
+    /// A window's program file and/or app id; the first one names its group when no pin claims it. A window that names
+    /// no app id itself has that of the Store app its program is, if it is one, as on Windows' taskbar: so a Store
+    /// desktop app goes under its pin from the app list.
+    /// </summary>
     internal static List<string> KeysOf(ApplicationWindow window)
     {
         var keys = new List<string>(2);
@@ -390,6 +398,15 @@ internal sealed class TaskbarApps : IDisposable
             if (!string.IsNullOrEmpty(file)) keys.Add(AppKey.ForFile(file));
 
             string? id = window.AppUserModelID;
+            if (string.IsNullOrEmpty(id))
+            {
+                id = PackageIds.GetValue(window, of =>
+                {
+                    uint processId = of.ProcId ?? 0;
+                    if (processId == 0) Native.GetWindowThreadProcessId(of.Handle, out processId);
+                    return Native.PackageAppIdOf(processId) ?? "";
+                });
+            }
             if (!string.IsNullOrEmpty(id)) keys.Add(AppKey.ForAppId(id));
         }
         catch

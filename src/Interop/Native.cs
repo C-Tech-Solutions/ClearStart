@@ -253,6 +253,40 @@ internal static class Native
     [DllImport("kernel32.dll")]
     internal static extern uint GetCurrentThreadId();
 
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, uint processId);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetApplicationUserModelId(IntPtr process, ref uint length, StringBuilder? id);
+
+    private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    private const int ERROR_INSUFFICIENT_BUFFER = 122;
+
+    /// <summary>
+    /// The app id of the Store app a process runs as ("family!app"), as Windows' taskbar knows it; null for a process
+    /// that is not one, or that cannot be asked.
+    /// </summary>
+    internal static string? PackageAppIdOf(uint processId)
+    {
+        if (processId == 0) return null;
+        IntPtr process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+        if (process == IntPtr.Zero) return null;
+        try
+        {
+            uint length = 0;
+            if (GetApplicationUserModelId(process, ref length, null) != ERROR_INSUFFICIENT_BUFFER || length == 0) return null;
+            var id = new StringBuilder((int)length);
+            return GetApplicationUserModelId(process, ref length, id) == 0 ? id.ToString() : null;
+        }
+        finally
+        {
+            CloseHandle(process);
+        }
+    }
+
     internal const uint WAIT_OBJECT_0 = 0;
     internal const uint WAIT_TIMEOUT = 0x102;
     internal const uint QS_SENDMESSAGE = 0x0040;

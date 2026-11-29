@@ -194,6 +194,30 @@ internal static partial class SelfTest
         watch.Stop();
         steps.Add("the window given the focus back when the start menu closes stays");
 
+        // A Store desktop app's window often names no app id itself; it is told apart by its Store app's, like its pin.
+        // ClearStart is no Store app; Windows' own Store parts that run are (another user's cannot be asked).
+        if (Native.PackageAppIdOf((uint)Environment.ProcessId) is { } own)
+        {
+            errors.Add($"Open on monitor: ClearStart was given the Store app id '{own}'");
+        }
+        var storeIds = new List<string>();
+        foreach (string name in new[] { "StartMenuExperienceHost", "SearchHost", "TextInputHost", "ShellExperienceHost" })
+        {
+            foreach (var process in System.Diagnostics.Process.GetProcessesByName(name))
+            {
+                using (process)
+                {
+                    string? id = Native.PackageAppIdOf((uint)process.Id);
+                    if (id == null) continue;
+                    if (!id.Contains('!')) errors.Add($"Open on monitor: {name} gave the Store app id '{id}'");
+                    else storeIds.Add(name);
+                }
+            }
+        }
+        steps.Add(storeIds.Count > 0
+            ? $"a Store app's program gives its app id ({string.Join(", ", storeIds.Distinct())}), ClearStart none"
+            : "ClearStart gives no Store app id; no Store app's program could be asked");
+
         return steps;
     }
 }
