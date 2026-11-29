@@ -80,11 +80,7 @@ internal static partial class SelfTest
         watch.Watch("A", new[] { "file:C:\\Apps\\a.exe" }, two);
         Add(5, "file:C:\\Apps\\a.exe");
         moved = Moved();
-        if (moved != "5>two" || watch.Openings.Count != 1)
-        {
-            errors.Add($"Open on monitor: after A was opened again from the other monitor the moves were '{moved}' " +
-                $"with {watch.Openings.Count} launches watched for");
-        }
+        if (moved != "5>two") errors.Add($"Open on monitor: after A was opened again from the other monitor the moves were '{moved}', not '5>two'");
         steps.Add("a later launch of the same app wins");
 
         // Two apps at once, and a window that could be either's goes with the later launch.
@@ -121,7 +117,15 @@ internal static partial class SelfTest
         Add(12, "file:C:\\Apps\\a.exe");
         moved = Moved();
         if (moved != "" || watch.Watching) errors.Add($"Open on monitor: a dropped launch gave the moves '{moved}', watching={watch.Watching}");
-        steps.Add("a launch that failed is dropped");
+
+        // A later launch of the same app that failed leaves the earlier one as it was.
+        watch.Watch("A", new[] { "file:C:\\Apps\\a.exe" }, one);
+        watch.Drop(watch.Watch("A", new[] { "file:C:\\Apps\\a.exe" }, two));
+        Add(13, "file:C:\\Apps\\a.exe");
+        moved = Moved();
+        if (moved != "13>one") errors.Add($"Open on monitor: after a later launch of A failed the moves were '{moved}', not '13>one'");
+        watch.Stop();
+        steps.Add("a launch that failed is dropped, and an earlier one of the same app still holds");
 
         return steps;
     }

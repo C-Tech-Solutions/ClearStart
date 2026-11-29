@@ -60,8 +60,8 @@ internal sealed class LaunchWatch
 
     /// <summary>
     /// An app is about to be opened from a monitor: its windows that come in the next half minute go to that monitor.
-    /// Called before the launch, so a window that comes at once is not missed. A later launch of the same app takes
-    /// its place: its windows go where the later click was.
+    /// Called before the launch, so a window that comes at once is not missed. A later launch of the same app wins:
+    /// its windows go where the later click was. An earlier one is kept, for when the later one is dropped.
     /// </summary>
     /// <returns>The launch watched for, for <see cref="Drop"/>; null when there is nothing to watch for: no monitor, or
     /// nothing that tells the app's windows apart.</returns>
@@ -75,7 +75,6 @@ internal sealed class LaunchWatch
         if (keys.Count == 0) return null;
 
         if (!Watching) Begin();
-        _openings.RemoveAll(opening => opening.Keys.Any(key => keys.Contains(key, StringComparer.OrdinalIgnoreCase)));
         var watched = new Opening(name, keys, monitor, _now() + HowLong);
         _openings.Add(watched);
         if (_timer != null)
