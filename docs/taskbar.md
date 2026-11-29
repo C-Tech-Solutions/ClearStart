@@ -161,7 +161,9 @@ window of that app that opens on another monitor is moved to the bar's monitor: 
 made smaller only to fit, at the same place on the screen as a share of it. A maximized window is
 maximized there. A window that opens minimized or full screen stays where it opens, and so do the
 windows of an app run as administrator, which Windows does not let ClearStart move. Opening the app
-again from another bar in that half minute sends its next windows there instead.
+again from another bar in that half minute sends its next windows there instead. To have apps open
+where Windows puts them, switch off **Open apps on the monitor they're clicked on** in
+[Settings → Taskbar](settings.md#taskbar).
 
 A window that is minimized shrinks into its button on ClearStart's bar, and grows out of it when it
 comes back: on the bar of its own monitor if that bar lists it, whichever edge the bar is on.

@@ -248,6 +248,9 @@ internal sealed partial class SettingsView : UserControl
             Toggle(() => Taskbar.AllMonitors, value => Taskbar.AllMonitors = value, SettingsChange.Bars)));
         page.Children.Add(Row("Show only the windows on the taskbar's own monitor", null,
             Toggle(() => Taskbar.TasksOnOwnMonitorOnly, value => Taskbar.TasksOnOwnMonitorOnly = value, SettingsChange.Bars)));
+        // Asked at each click, so nothing is reopened.
+        page.Children.Add(Row("Open apps on the monitor they're clicked on", "From a taskbar or the start menu. Off: they open where Windows puts them",
+            Toggle(() => Taskbar.OpenOnClickedMonitor, _host.SetOpenOnClickedMonitor, SettingsChange.None)));
         // Applied by the host, bar by bar, without reopening them. Each monitor can differ: see below.
         page.Children.Add(Row("Pinned apps", "On the main taskbar only, or on every one. Each monitor can differ, below",
             Choice(() => Taskbar.PinsOnAllMonitors, _host.SetPinsOnAllBars, SettingsChange.None,

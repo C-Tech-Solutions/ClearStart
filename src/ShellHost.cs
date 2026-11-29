@@ -231,14 +231,17 @@ internal sealed class ShellHost : IDisposable
     /// <summary>
     /// Opens an app from a monitor's taskbar or start menu so that it shows on that monitor: Windows is asked to open
     /// it there, and for half a minute its new windows that open on another monitor are moved there (see
-    /// <see cref="LaunchWatch"/>). The self-test opens nothing, and watches for nothing.
+    /// <see cref="LaunchWatch"/>). With that switched off (<see cref="TaskbarSettings.OpenOnClickedMonitor"/>) it opens
+    /// wherever Windows and the app put it. The self-test watches for nothing.
     /// </summary>
     /// <param name="appKeys">What tells the app's windows apart, as the taskbar groups them.</param>
-    /// <param name="open">Opens the app; false when it did not open.</param>
-    public bool OpenOn(IntPtr monitor, string name, IEnumerable<string> appKeys, Func<bool> open)
+    /// <param name="open">Opens the app on the monitor it is given, or where Windows chooses when that is zero; false
+    /// when it did not open.</param>
+    public bool OpenOn(IntPtr monitor, string name, IEnumerable<string> appKeys, Func<IntPtr, bool> open)
     {
+        if (!Settings.Current.Taskbar.OpenOnClickedMonitor) monitor = IntPtr.Zero;
         var opening = Mode == HostMode.SelfTest || _disposed ? null : _launchWatch.Watch(name, appKeys, monitor);
-        bool opened = open();
+        bool opened = open(monitor);
         if (!opened) _launchWatch.Drop(opening);
         return opened;
     }
@@ -1703,6 +1706,14 @@ internal sealed class ShellHost : IDisposable
             bar.RefreshSearchButton();
         }
         Log.Info("Search button: " + (show ? "shown" : "hidden"));
+    }
+
+    /// <summary>Whether an app opened from a bar or the start menu opens on that monitor. Asked at each click.</summary>
+    public void SetOpenOnClickedMonitor(bool on)
+    {
+        Settings.Current.Taskbar.OpenOnClickedMonitor = on;
+        SaveSettings();
+        Log.Info("Apps open on the monitor they are clicked on: " + (on ? "yes" : "no"));
     }
 
     /// <summary>What the search button opens: ClearStart's menu, or Windows Search. Asked at each click.</summary>

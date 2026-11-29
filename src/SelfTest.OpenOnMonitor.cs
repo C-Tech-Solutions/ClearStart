@@ -4,9 +4,36 @@ namespace ClearStart;
 // and no window is moved.
 internal static partial class SelfTest
 {
-    private static List<string> CheckOpenOnMonitor(List<string> errors)
+    private static List<string> CheckOpenOnMonitor(List<string> errors, ShellHost host)
     {
         var steps = new List<string>();
+
+        // The switch: on unless the settings file says otherwise, and with it off the app is opened with no monitor named.
+        if (!Settings.Parse("{}").Taskbar.OpenOnClickedMonitor ||
+            Settings.Parse("""{"taskbar":{"openOnClickedMonitor":false}}""").Taskbar.OpenOnClickedMonitor)
+        {
+            errors.Add("Open on monitor: the switch is not on by default, or not off when the settings file says so");
+        }
+        var taskbar = Settings.Current.Taskbar;
+        bool wasOn = taskbar.OpenOnClickedMonitor;
+        try
+        {
+            IntPtr asked = new(-1), clicked = new(201);
+            foreach (bool on in new[] { true, false })
+            {
+                taskbar.OpenOnClickedMonitor = on;
+                host.OpenOn(clicked, "A", new[] { "file:C:\\Apps\\a.exe" }, monitor => { asked = monitor; return true; });
+                if (asked != (on ? clicked : IntPtr.Zero))
+                {
+                    errors.Add($"Open on monitor: with the switch {(on ? "on" : "off")} the app was opened on {asked}");
+                }
+            }
+        }
+        finally
+        {
+            taskbar.OpenOnClickedMonitor = wasOn;
+        }
+        steps.Add("on unless switched off; off, the app is opened where Windows puts it");
         static Native.RECT Rect(int left, int top, int right, int bottom) =>
             new() { Left = left, Top = top, Right = right, Bottom = bottom };
         static string Text(Native.RECT r) => $"{r.Left},{r.Top},{r.Right},{r.Bottom}";

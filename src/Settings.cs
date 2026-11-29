@@ -286,6 +286,12 @@ public sealed class TaskbarSettings
     /// <summary>When true each bar lists only the windows on its own monitor.</summary>
     public bool TasksOnOwnMonitorOnly { get; set; } = true;
 
+    /// <summary>
+    /// An app opened from a bar or the start menu opens on that monitor: Windows is asked to open it there, and its new
+    /// windows that open on another monitor are moved there. Off, it opens wherever Windows and the app put it.
+    /// </summary>
+    public bool OpenOnClickedMonitor { get; set; } = true;
+
     /// <summary>Show window titles next to the icons.</summary>
     public bool ShowLabels { get; set; }
 

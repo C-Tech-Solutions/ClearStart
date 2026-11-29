@@ -152,10 +152,12 @@ as each one says:
   worked.
 - **Apps open on the clicked monitor:** an app opened from a bar's button, or from the start
   menu's tiles and list, opens on that monitor. Windows is asked to open it there, and for half a
-  minute the app's new windows that open on another monitor are moved there. The self-test works
-  out where a window goes on made-up monitors, and runs the watch on made-up windows: only the
-  app's new windows move, each once, a later click of the same app wins, and nothing moves after
-  half a minute or after a launch that failed. No app has been opened this way on a real desktop yet.
+  minute the app's new windows that open on another monitor are moved there. It is on unless
+  switched off in Settings → Taskbar. The self-test works out where a window goes on made-up
+  monitors, and runs the watch on made-up windows: only the app's new windows move, each once, a
+  later click of the same app wins, and nothing moves after half a minute or after a launch that
+  failed. It also checks that with the switch off no monitor is asked for. No app has been opened
+  this way on a real desktop yet.
 - **The start menu's layout:** all apps, the pinned tiles and the places can each go on the left,
   in the middle or on the right, the search box can go below them, and the list of apps has a width
   of its own, under **Settings → Start menu → Layout**. The self-test reads the new settings and

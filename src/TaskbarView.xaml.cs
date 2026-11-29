@@ -887,7 +887,7 @@ public partial class TaskbarView : UserControl
         IntPtr monitor = _monitor;
         if (app.Pin is { } pin)
         {
-            _host.OpenOn(monitor, app.AppName, pin.AppKeys, () => Launcher.Launch(pin.Item, elevated, monitor));
+            _host.OpenOn(monitor, app.AppName, pin.AppKeys, on => Launcher.Launch(pin.Item, elevated, on));
             return;
         }
 
@@ -897,12 +897,12 @@ public partial class TaskbarView : UserControl
         if (window.IsUWP && !string.IsNullOrEmpty(window.AppUserModelID))
         {
             string target = AppCatalog.AppsFolderPrefix + window.AppUserModelID;
-            _host.OpenOn(monitor, app.AppName, keys, () => Launcher.Run(target));
+            _host.OpenOn(monitor, app.AppName, keys, _ => Launcher.Run(target));
         }
         else if (!string.IsNullOrEmpty(window.WinFileName))
         {
             string file = window.WinFileName;
-            _host.OpenOn(monitor, app.AppName, keys, () => Launcher.Run(file, elevated: elevated));
+            _host.OpenOn(monitor, app.AppName, keys, _ => Launcher.Run(file, elevated: elevated));
         }
     }
 

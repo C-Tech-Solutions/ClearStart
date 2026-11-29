@@ -176,7 +176,7 @@ internal static partial class SelfTest
             // Apps opening on the monitor they were opened from, on made-up windows: nothing is opened or moved.
             try
             {
-                report["openOnMonitor"] = CheckOpenOnMonitor(errors);
+                report["openOnMonitor"] = CheckOpenOnMonitor(errors, host);
             }
             catch (Exception ex)
             {

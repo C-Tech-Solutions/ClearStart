@@ -118,6 +118,7 @@ set.
 | --- | --- |
 | A taskbar on every monitor | Off: only the main display has one |
 | Show only the windows on the taskbar's own monitor | Off: every bar lists every window |
+| Open apps on the monitor they're clicked on | On by default: an app opened from a taskbar or the start menu opens on that monitor. See [app buttons](taskbar.md#app-buttons). Off: it opens where Windows puts it |
 | Pinned apps | On the main taskbar only, or on every one. Each monitor can differ, further down the page |
 | Apps pinned in Windows | **Bring them over** pins the apps on the Windows taskbar that are not pinned in ClearStart yet, after the others. See [pins from the Windows taskbar](taskbar.md#pins-from-the-windows-taskbar) |
 | Search button | The magnifier next to Start, on every bar |

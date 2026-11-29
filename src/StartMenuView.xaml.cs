@@ -426,7 +426,7 @@ public partial class StartMenuView : UserControl
                 var keys = monitor == IntPtr.Zero ? Array.Empty<string>()
                     : (pin ?? (AppCatalog.PinPath(app) is { } path ? new PinnedItem(path, app) : null))?.AppKeys
                         ?? Array.Empty<string>();
-                _host.OpenOn(monitor, app.DisplayName, keys, () => Launcher.Launch(app, elevated, monitor));
+                _host.OpenOn(monitor, app.DisplayName, keys, on => Launcher.Launch(app, elevated, on));
                 break;
             case WindowsFeature feature:
                 // A settings page is not a program, and cannot run as administrator.
