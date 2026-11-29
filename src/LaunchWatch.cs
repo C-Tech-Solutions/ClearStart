@@ -13,14 +13,32 @@ namespace ClearStart;
 /// A window is the app's when the taskbar would put it under the app's pin: by its program file or its app id. Only
 /// windows that were not in the task list when the watch began are moved, each once. A window that is already on
 /// that monitor, minimized, or full screen is left where it is.
+///
+/// An app that keeps to one window answers a launch by bringing that window to the front instead, wherever it is. So
+/// when, within a few seconds of the launch, the app brings one of its windows that was open already to the front,
+/// and it has not answered with a new window, that window is moved too, once. Not the one Windows gives the focus
+/// back to when the start menu closes, though: that one comes to the front without the app having done anything.
 /// </summary>
 internal sealed class LaunchWatch
 {
     /// <summary>How long after a launch the app's new windows are moved.</summary>
     public static readonly TimeSpan HowLong = TimeSpan.FromSeconds(30);
 
-    /// <summary>One launch watched for: the app's name for the log, what tells its windows apart, and where they go.</summary>
-    internal sealed record Opening(string Name, IReadOnlyList<string> Keys, IntPtr Monitor, DateTime Until);
+    /// <summary>
+    /// How long after a launch a window of the app that was open already, brought to the front by the app, is moved.
+    /// Short: later than that, it is more likely brought up by hand.
+    /// </summary>
+    public static readonly TimeSpan BroughtUpWithin = TimeSpan.FromSeconds(10);
+
+    // Windows says when another program's window comes to the front.
+    private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+    private const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+
+    /// <summary>
+    /// One launch watched for: the app's name for the log, what tells its windows apart, where they go, and the window
+    /// that comes to the front without the app's doing when the start menu closes, if any.
+    /// </summary>
+    internal sealed record Opening(string Name, IReadOnlyList<string> Keys, IntPtr Monitor, DateTime Until, IntPtr FocusBack);
 
     private readonly Func<IEnumerable<(IntPtr Handle, Func<IReadOnlyList<string>> Keys)>> _windows;
     private readonly INotifyCollectionChanged? _changes;
@@ -31,6 +49,10 @@ internal sealed class LaunchWatch
     private readonly List<Opening> _openings = new();
     // The windows looked at already, or there before the watch began.
     private readonly HashSet<IntPtr> _seen = new();
+    // The launches the app answered with a window: one that came in, or one it brought to the front.
+    private readonly HashSet<Opening> _answered = new(ReferenceEqualityComparer.Instance);
+    private readonly Native.WinEventProc? _onForeground;
+    private IntPtr _foregroundHook;
     private bool _checkQueued;
 
     /// <param name="windows">The windows in the task list, each with what tells its app apart.</param>
@@ -50,6 +72,19 @@ internal sealed class LaunchWatch
         // Every launch ends by then; the watch stops with them.
         _timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = HowLong + TimeSpan.FromMilliseconds(100) };
         _timer.Tick += (_, _) => Stop();
+        _onForeground = (_, _, hwnd, idObject, _, _, _) =>
+        {
+            // OBJID_WINDOW: the window itself came to the front.
+            if (idObject != 0) return;
+            try
+            {
+                BroughtUp(hwnd);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Could not look at a window brought to the front after a launch", ex);
+            }
+        };
     }
 
     /// <summary>Whether a launch is being watched for.</summary>
@@ -63,9 +98,11 @@ internal sealed class LaunchWatch
     /// Called before the launch, so a window that comes at once is not missed. A later launch of the same app wins:
     /// its windows go where the later click was. An earlier one is kept, for when the later one is dropped.
     /// </summary>
+    /// <param name="focusBack">The window Windows gives the focus back to when the start menu closes after the launch,
+    /// if it does: it is not taken for the app bringing it up.</param>
     /// <returns>The launch watched for, for <see cref="Drop"/>; null when there is nothing to watch for: no monitor, or
     /// nothing that tells the app's windows apart.</returns>
-    public Opening? Watch(string name, IEnumerable<string> appKeys, IntPtr monitor)
+    public Opening? Watch(string name, IEnumerable<string> appKeys, IntPtr monitor, IntPtr focusBack = default)
     {
         if (monitor == IntPtr.Zero) return null;
         var keys = appKeys
@@ -75,7 +112,7 @@ internal sealed class LaunchWatch
         if (keys.Count == 0) return null;
 
         if (!Watching) Begin();
-        var watched = new Opening(name, keys, monitor, _now() + HowLong);
+        var watched = new Opening(name, keys, monitor, _now() + HowLong, focusBack);
         _openings.Add(watched);
         if (_timer != null)
         {
@@ -122,6 +159,7 @@ internal sealed class LaunchWatch
                 continue;
             }
             if (opening == null) continue;
+            _answered.Add(opening);
             try
             {
                 _move(handle, opening);
@@ -133,14 +171,80 @@ internal sealed class LaunchWatch
         }
     }
 
+    /// <summary>
+    /// A window came to the front. If it is one of an app's windows that was open already, and the app was launched in
+    /// the last few seconds and has not answered with a window yet, this is its answer: it is moved. Taken when Windows
+    /// says a window came to the front, and by the self-test.
+    /// </summary>
+    public void BroughtUp(IntPtr handle)
+    {
+        if (!Watching || handle == IntPtr.Zero) return;
+        // One new to the task list is the launch's own, and Check moves it.
+        if (!_seen.Contains(handle)) return;
+        DateTime now = _now();
+        foreach (var (window, keysOf) in _windows())
+        {
+            if (window != handle) continue;
+            Opening? opening;
+            try
+            {
+                opening = Match(keysOf());
+            }
+            catch
+            {
+                return;
+            }
+            if (opening == null || handle == opening.FocusBack || _answered.Contains(opening) ||
+                now >= opening.Until - HowLong + BroughtUpWithin)
+            {
+                return;
+            }
+            _answered.Add(opening);
+            try
+            {
+                _move(handle, opening);
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Could not move the window of '{opening.Name}' to the monitor it was opened from", ex);
+            }
+            return;
+        }
+    }
+
     /// <summary>Stops watching: every launch has had its half minute, or ClearStart closes.</summary>
     public void Stop()
     {
         _timer?.Stop();
         _openings.Clear();
         _seen.Clear();
+        _answered.Clear();
         if (Watching && _changes != null) _changes.CollectionChanged -= Changed;
+        if (_foregroundHook != IntPtr.Zero)
+        {
+            Native.UnhookWinEvent(_foregroundHook);
+            _foregroundHook = IntPtr.Zero;
+        }
         Watching = false;
+    }
+
+    /// <summary>
+    /// The highest of the given windows, front to back: the one Windows gives the focus back to when the start menu
+    /// closes, if it goes to one of them. Zero when none is found.
+    /// </summary>
+    public static IntPtr Highest(IEnumerable<IntPtr> windows)
+    {
+        var among = windows.ToHashSet();
+        IntPtr highest = IntPtr.Zero;
+        if (among.Count == 0) return highest;
+        // Windows lists the windows from the front back.
+        Native.EnumWindows((hwnd, _) =>
+        {
+            if (!among.Contains(hwnd)) return true;
+            highest = hwnd;
+            return false;
+        }, IntPtr.Zero);
+        return highest;
     }
 
     // The windows there now were not opened by this launch.
@@ -149,6 +253,12 @@ internal sealed class LaunchWatch
         _seen.Clear();
         foreach (var (handle, _) in _windows()) _seen.Add(handle);
         if (_changes != null) _changes.CollectionChanged += Changed;
+        // Out of context: Windows calls back on this thread, between its messages.
+        if (_onForeground != null && _foregroundHook == IntPtr.Zero)
+        {
+            _foregroundHook = Native.SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero,
+                _onForeground, 0, 0, WINEVENT_SKIPOWNPROCESS);
+        }
         Watching = true;
     }
 
@@ -239,7 +349,7 @@ internal sealed class LaunchWatch
         }
 
         // Only asked: the app can still put the window back where it wants it.
-        if (moved) Log.Info($"Asked a new window of '{opening.Name}' to move to the monitor it was opened from");
-        else Log.Info($"Could not ask a new window of '{opening.Name}' to move to the monitor it was opened from (error {Marshal.GetLastWin32Error()})");
+        if (moved) Log.Info($"Asked a window of '{opening.Name}' to move to the monitor it was opened from");
+        else Log.Info($"Could not ask a window of '{opening.Name}' to move to the monitor it was opened from (error {Marshal.GetLastWin32Error()})");
     }
 }

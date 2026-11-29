@@ -230,17 +230,28 @@ internal sealed class ShellHost : IDisposable
 
     /// <summary>
     /// Opens an app from a monitor's taskbar or start menu so that it shows on that monitor: Windows is asked to open
-    /// it there, and for half a minute its new windows that open on another monitor are moved there (see
-    /// <see cref="LaunchWatch"/>). With that switched off (<see cref="TaskbarSettings.OpenOnClickedMonitor"/>) it opens
-    /// wherever Windows and the app put it. The self-test watches for nothing.
+    /// it there, and for half a minute its new windows that open on another monitor are moved there, as is a window of it
+    /// that was open already if the app brings that to the front instead (see <see cref="LaunchWatch"/>). With that
+    /// switched off (<see cref="TaskbarSettings.OpenOnClickedMonitor"/>) it opens wherever Windows and the app put it.
+    /// The self-test watches for nothing.
     /// </summary>
     /// <param name="appKeys">What tells the app's windows apart, as the taskbar groups them.</param>
     /// <param name="open">Opens the app on the monitor it is given, or where Windows chooses when that is zero; false
     /// when it did not open.</param>
-    public bool OpenOn(IntPtr monitor, string name, IEnumerable<string> appKeys, Func<IntPtr, bool> open)
+    /// <param name="closesMenu">The start menu closes after this, and Windows gives the focus back to the window that was
+    /// in front: that one coming to the front is not the app bringing it up.</param>
+    public bool OpenOn(IntPtr monitor, string name, IEnumerable<string> appKeys, Func<IntPtr, bool> open,
+        bool closesMenu = false)
     {
         if (!Settings.Current.Taskbar.OpenOnClickedMonitor) monitor = IntPtr.Zero;
-        var opening = Mode == HostMode.SelfTest || _disposed ? null : _launchWatch.Watch(name, appKeys, monitor);
+        LaunchWatch.Opening? opening = null;
+        if (Mode != HostMode.SelfTest && !_disposed)
+        {
+            IntPtr focusBack = closesMenu && monitor != IntPtr.Zero
+                ? LaunchWatch.Highest(TaskView.OfType<ApplicationWindow>().Select(window => window.Handle))
+                : IntPtr.Zero;
+            opening = _launchWatch.Watch(name, appKeys, monitor, focusBack);
+        }
         bool opened = open(monitor);
         if (!opened) _launchWatch.Drop(opening);
         return opened;

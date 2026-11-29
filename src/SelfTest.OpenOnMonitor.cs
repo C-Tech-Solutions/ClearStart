@@ -154,6 +154,46 @@ internal static partial class SelfTest
         watch.Stop();
         steps.Add("a launch that failed is dropped, and an earlier one of the same app still holds");
 
+        // A one-window app answers with its window that was open already, brought to the front: that one is moved, once.
+        // Another app's window brought up is not.
+        string Raised(params int[] handles)
+        {
+            foreach (int handle in handles) watch.BroughtUp(new IntPtr(handle));
+            string list = string.Join(" ", moves);
+            moves.Clear();
+            return list;
+        }
+        watch.Watch("A", new[] { "file:C:\\Apps\\a.exe" }, two);
+        moved = Raised(2, 1, 1);
+        if (moved != "1>two") errors.Add($"Open on monitor: with A's open window brought up after a launch the moves were '{moved}', not '1>two'");
+        watch.Stop();
+        steps.Add("a one-window app's open window, brought to the front by the app, is moved once");
+
+        // An app that answered with a new window: its open window brought up after that stays. And a new window brought
+        // up before it is looked at is moved by the look, once.
+        watch.Watch("A", new[] { "file:C:\\Apps\\a.exe" }, one);
+        Add(14, "file:C:\\Apps\\a.exe");
+        moved = Raised(14) + "|" + Moved() + "|" + Raised(1);
+        if (moved != "|14>one|") errors.Add($"Open on monitor: with a new window of A and then its open one brought up the moves were '{moved}', not '|14>one|'");
+        watch.Stop();
+        steps.Add("an app that opened a new window: its open windows stay where they are");
+
+        // Brought up too long after the click: more likely by hand, and it stays.
+        watch.Watch("A", new[] { "file:C:\\Apps\\a.exe" }, one);
+        now += LaunchWatch.BroughtUpWithin;
+        moved = Raised(1);
+        if (moved != "") errors.Add($"Open on monitor: A's open window brought up {LaunchWatch.BroughtUpWithin.TotalSeconds:0} s after the launch gave the moves '{moved}'");
+        watch.Stop();
+        steps.Add($"an open window brought up {LaunchWatch.BroughtUpWithin.TotalSeconds:0} s or more after the click stays");
+
+        // The window the closing start menu gives the focus back to came up by itself, and stays; another of the app's
+        // windows that the app brings up is still moved.
+        watch.Watch("A", new[] { "file:C:\\Apps\\a.exe" }, two, new IntPtr(1));
+        moved = Raised(1, 3);
+        if (moved != "3>two") errors.Add($"Open on monitor: with the focus given back to A's window 1 the moves were '{moved}', not '3>two'");
+        watch.Stop();
+        steps.Add("the window given the focus back when the start menu closes stays");
+
         return steps;
     }
 }
