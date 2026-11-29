@@ -77,6 +77,8 @@ public partial class StartMenuView : UserControl
         ScalePins(settings.PinScale);
 
         CollectionChangedEventManager.AddHandler(host.Pins.Start, Pins_Changed);
+        // A pin moved into a folder that was not shown here brings the folder with it, once the move is done.
+        host.Pins.StartChanged += ApplyShown;
         _nothingPinned = PinHint.Text;
         ApplyShown();
     }
@@ -164,6 +166,7 @@ public partial class StartMenuView : UserControl
     {
         EndMotion();
         CollectionChangedEventManager.RemoveHandler(_host.Pins.Start, Pins_Changed);
+        _host.Pins.StartChanged -= ApplyShown;
         ((INotifyCollectionChanged)_apps).CollectionChanged -= Apps_Changed;
         AppList.ItemsSource = null;
         PinList.ItemsSource = null;

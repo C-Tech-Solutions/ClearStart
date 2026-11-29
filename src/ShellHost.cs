@@ -1511,10 +1511,10 @@ internal sealed class ShellHost : IDisposable
     {
         if (string.IsNullOrEmpty(device)) return;
         var shown = StartPinsShownOn(device);
-        var chosen = Pins.StartPins.Select(pin => pin.Path).Where(path => shown == null || shown.Contains(path)).ToList();
-        var paths = PinStore.PathsOf(tile).ToList();
-        chosen.RemoveAll(path => paths.Contains(path, StringComparer.OrdinalIgnoreCase));
-        if (show) chosen.AddRange(paths);
+        var paths = new HashSet<string>(PinStore.PathsOf(tile), StringComparer.OrdinalIgnoreCase);
+        // In the order they are pinned, as the settings file lists them.
+        var chosen = Pins.StartPins.Select(pin => pin.Path)
+            .Where(path => paths.Contains(path) ? show : shown == null || shown.Contains(path)).ToList();
         Settings.Current.Taskbar.EnsureMonitor(device).StartPins = chosen;
         SaveSettings();
         Log.Info($"Start menu on {TaskbarSettings.MonitorKey(device)}: {chosen.Count} pinned apps chosen");

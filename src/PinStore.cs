@@ -214,6 +214,12 @@ internal sealed class PinStore
     /// <summary>Off for a self-test, which changes the pins in memory only and must leave the settings file alone.</summary>
     public bool Saves { get; set; } = true;
 
+    /// <summary>
+    /// After the start menu's pins changed and were written to the settings, the monitors' lists of tiles with them:
+    /// a change inside a folder too, which the tiles themselves do not show.
+    /// </summary>
+    public event Action? StartChanged;
+
     /// <summary>The start menu's tiles in order: pinned apps, and folders of them.</summary>
     // The taskbar does not need Start-menu shortcuts, shell metadata or their larger icons.
     public ObservableCollection<IStartTile> Start
@@ -636,6 +642,7 @@ internal sealed class PinStore
         Settings.Current.StartMenu.TileSizes = sizes.Count > 0 ? sizes : null;
         Settings.Current.Taskbar.FitStartPins(paths, folders.Select(folder => folder.Items));
         if (Saves) Settings.Save();
+        StartChanged?.Invoke();
     }
 
     private static void Fill(ObservableCollection<PinnedItem> target, IEnumerable<string> paths, bool taskbar = false)
