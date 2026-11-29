@@ -140,6 +140,13 @@ one by clicking it on a real desktop:
 These are in the code, and build, but have not been run on a real desktop yet, or only in part,
 as each one says:
 
+- **Pinned apps on each monitor in the start menu:** with **Settings → Start menu → Choose the
+  pinned apps for each monitor** on, the menu shows on each monitor the pinned tiles chosen for it,
+  chosen on that page or in the menu's right-click menus. It is off unless switched on. The
+  self-test hides tiles and a folder on one made-up monitor and checks that the others close up
+  and that another monitor still shows them all, pins apps there by dragging them in from the list,
+  moves one into and out of a folder, unpins one, shows them all again, and reads the choices back
+  through the settings file. Nobody has used it on a running ClearStart yet.
 - **The start menu's layout:** all apps, the pinned tiles and the places can each go on the left,
   in the middle or on the right, the search box can go below them, and the list of apps has a width
   of its own, under **Settings → Start menu → Layout**. The self-test reads the new settings and

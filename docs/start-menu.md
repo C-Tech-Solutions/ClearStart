@@ -30,12 +30,12 @@ All apps, Pinned and Places sit side by side, in the order you choose: see [Layo
 | --- | --- |
 | Type | Searches the apps, and from the second letter Windows' settings and tools too. The arrow keys move through the results; Enter opens the highlighted one or the first match. When nothing matches, Enter runs what was typed as a command. Esc clears the search, then closes an open folder, then closes the menu |
 | Click an app or a pinned tile | Opens it. Ctrl+Shift+click on a tile opens it as administrator |
-| Right-click an app or a pinned tile | Open, run as administrator, pin or unpin from Start and the taskbar, open file location, properties. A pinned tile also has its [size](#tile-sizes), move to front, move to a folder (or a new one), take out of its folder, and sort A to Z. Properties is Windows' own Properties window: for a pinned shortcut the shortcut's, for a program the program's. A Store app has none, so it is greyed out |
+| Right-click an app or a pinned tile | Open, run as administrator, pin or unpin from Start and the taskbar, open file location, properties. A pinned tile also has its [size](#tile-sizes), move to front, move to a folder (or a new one), take out of its folder, and sort A to Z, and, with [pinned apps chosen for each monitor](#pinned-apps-on-each-monitor), hide on this monitor. Properties is Windows' own Properties window: for a pinned shortcut the shortcut's, for a program the program's. A Store app has none, so it is greyed out |
 | Drag a pinned tile | Moves it among the pins. Dropped on another tile, it makes a folder of the two; dropped on a folder, it goes in |
 | Drag an app from the list onto the pins | Pins it where it is dropped: between tiles, into a folder, or onto a tile to make a folder of the two |
 | Click a folder | Opens it in place of the pins. The arrow goes back; a tile dropped on the arrow comes out of the folder. Click the name to rename it |
-| Right-click a folder | Open, rename, size, move to front, sort its apps A to Z, ungroup |
-| Right-click the space among the pins | Sort A to Z |
+| Right-click a folder | Open, rename, size, move to front, sort its apps A to Z, ungroup, and, with pinned apps chosen for each monitor, hide on this monitor |
+| Right-click the space among the pins | Sort A to Z, and, with pinned apps chosen for each monitor, which of them show on this monitor |
 | Right-click a Windows setting or tool | Open, run as administrator (not for a settings page), add to or remove from the places |
 | Click a place | Opens it |
 | Right-click a place | Open, properties (for a folder, a file or a `shell:` location), move up or down, add a line below, remove, or "Customize this list…" for the settings page |
@@ -96,6 +96,29 @@ ClearStart's settings file.
 
 To draw all the tiles bigger or smaller, use **Settings → Start menu → Pinned tile scale**
 (70% to 150%). Bigger tiles fit fewer across.
+
+## Pinned apps on each monitor
+
+The menu shows every pinned app wherever it opens. To show some on one monitor and others on
+another, as the taskbar can, switch on **Settings → Start menu → Choose the pinned apps for each
+monitor**. It is off unless you switch it on.
+
+With it on, the page has a line for each monitor with a chip for each pinned app and folder.
+Switch a chip off and the menu leaves that tile out when it opens on that monitor; the tiles after
+it close up. **Show them all** puts every one back on that monitor. In the menu itself, right-click
+a tile or a folder and choose **Hide on this monitor**, or right-click the space among the pins and
+choose from **Shown on this monitor**.
+
+- A monitor shows every pinned app until one is switched off for it. From then on it shows the
+  ones switched on.
+- An app pinned in the menu on a monitor, by its right-click menu or by dragging it in from the
+  list, shows on that monitor. Whether it shows on the others is up to each of them: one that still
+  shows every pinned app shows it too.
+- A folder shows, with all its apps, on the monitors that show it. An app put in a folder shows
+  wherever the folder does, and one taken out of a folder stays where the folder was shown.
+- Unpinning an app takes it off every monitor. Pinned again, it shows where a newly pinned app
+  would.
+- Each monitor's choice is kept while the switch is off, so switching it on again brings it back.
 
 ## Layout
 
