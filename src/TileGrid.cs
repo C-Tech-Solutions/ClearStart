@@ -61,9 +61,13 @@ public sealed class TileGrid : Panel
     {
         // As many medium tiles across as fit; unbounded, as many as a wrap panel would put in a row of four.
         Columns = double.IsInfinity(width) || double.IsNaN(width) ? 4 : Math.Max(1, (int)(width / CellWidth));
-        var sizes = new TileSize[InternalChildren.Count];
-        for (int i = 0; i < sizes.Length; i++) sizes[i] = GetSize(InternalChildren[i]);
-        return Place(sizes, Columns);
+        // A tile the start menu does not show on this monitor takes no room.
+        var shown = Enumerable.Range(0, InternalChildren.Count)
+            .Where(i => InternalChildren[i].Visibility != Visibility.Collapsed).ToList();
+        var placed = Place(shown.Select(i => GetSize(InternalChildren[i])).ToList(), Columns);
+        var places = new Rect[InternalChildren.Count];
+        for (int i = 0; i < shown.Count; i++) places[shown[i]] = placed[i];
+        return places;
     }
 
     /// <summary>The size a tile of <paramref name="size"/> is drawn at: wide and large ones need two medium tiles across.</summary>

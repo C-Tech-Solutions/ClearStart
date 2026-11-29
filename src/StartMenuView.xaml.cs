@@ -39,6 +39,12 @@ public partial class StartMenuView : UserControl
     /// <summary>While dragging: a tile, or the pin path of an app from the list that is not pinned yet.</summary>
     private object? _dragging;
 
+    /// <summary>The monitor the menu is open on, as Windows names it; null before it first opens.</summary>
+    private string? _device;
+
+    /// <summary>What the hint among the pins says when nothing is pinned at all.</summary>
+    private readonly string _nothingPinned;
+
     internal StartMenuView(ShellHost host, Action close)
     {
         _host = host;
@@ -71,8 +77,70 @@ public partial class StartMenuView : UserControl
         ScalePins(settings.PinScale);
 
         CollectionChangedEventManager.AddHandler(host.Pins.Start, Pins_Changed);
+        _nothingPinned = PinHint.Text;
+        ApplyShown();
+    }
+
+    /// <summary>The menu opens on a monitor: it shows the pinned tiles chosen for that one.</summary>
+    internal void ShowOn(string? device)
+    {
+        _device = device;
+        ApplyShown();
+    }
+
+    /// <summary>
+    /// Shows the tiles chosen for the monitor the menu is on and hides the others (see
+    /// <see cref="ShellHost.StartPinsShownOn"/>). The apps in a folder show with it.
+    /// </summary>
+    private void ApplyShown()
+    {
+        var shown = _host.StartPinsShownOn(_device);
+        foreach (var tile in _host.Pins.Start)
+        {
+            tile.ShownInMenu = PinStore.Shows(tile, shown);
+            if (tile is PinFolder folder)
+            {
+                foreach (var pin in folder.Items) pin.ShownInMenu = true;
+            }
+        }
         UpdatePinHint();
     }
+
+    /// <summary>True when the tiles shown are chosen for each monitor, and the menu knows which monitor it is on.</summary>
+    private bool ChoosesHere => Settings.Current.StartMenu.PinsPerMonitor && !string.IsNullOrEmpty(_device);
+
+    /// <summary>Changes which tiles show on this monitor; the others close up or make room.</summary>
+    private void ShowHere(Action change) => Rearrange(() =>
+    {
+        change();
+        ApplyShown();
+    });
+
+    /// <summary>
+    /// Which tiles show on this monitor: all of them, and then each tile, ticked when it shows. Ticking or unticking one
+    /// makes it only the ticked ones.
+    /// </summary>
+    private List<MenuEntry> ShownHereEntries()
+    {
+        bool all = _host.StartPinsShownOn(_device) == null;
+        var entries = new List<MenuEntry>
+        {
+            new("All of them", () => ShowHere(() => _host.ShowAllStartTilesOn(_device)), Checked: all),
+        };
+        var tiles = _host.Pins.Start.ToList();
+        if (tiles.Count > 0) entries.Add(new MenuEntry(null, null));
+        foreach (var tile in tiles)
+        {
+            bool here = tile.ShownInMenu;
+            entries.Add(new MenuEntry(tile is PinFolder ? tile.Name + " (folder)" : tile.Name,
+                () => ShowHere(() => _host.ShowStartTileOn(_device, tile, !here)), Checked: here));
+        }
+        return entries;
+    }
+
+    /// <summary>Where a tile is among those shown, counting from 0; -1 when it is not shown.</summary>
+    private static int ShownIndex(IList list, IStartTile tile) =>
+        list.Cast<IStartTile>().Where(other => other.ShownInMenu).ToList().IndexOf(tile);
 
     /// <summary>Back to the unfiltered list, ready for the next time the menu opens.</summary>
     internal void Reset()
@@ -446,7 +514,9 @@ public partial class StartMenuView : UserControl
         };
 
         if (pins.IsPinnedToStart(path)) entries.Add(new("Unpin from Start", () => Rearrange(() => pins.UnpinFromStart(path!))));
-        else entries.Add(new("Pin to Start", hasPath ? () => Rearrange(() => pins.PinToStart(path!)) : null));
+        else entries.Add(new("Pin to Start", hasPath
+            ? () => ShowHere(() => _host.ShowNewStartPinOn(_device, pins.PinToStart(path!, null, -1)))
+            : null));
 
         if (pins.IsPinnedToTaskbar(path)) entries.Add(new("Unpin from taskbar", () => pins.UnpinFromTaskbar(path!)));
         else entries.Add(new("Pin to taskbar", hasPath ? () => pins.PinToTaskbar(path!) : null));
@@ -466,7 +536,7 @@ public partial class StartMenuView : UserControl
         var pins = _host.Pins;
         var folder = pins.FolderOf(pin);
         IList list = folder == null ? pins.Start : folder.Items;
-        int at = list.IndexOf(pin);
+        int at = ShownIndex(list, pin);
 
         var folders = pins.Start.OfType<PinFolder>().Where(other => !ReferenceEquals(other, folder))
             .Select(other => new MenuEntry(other.Name, () => Rearrange(() => pins.MoveStart(pin, other, -1))))
@@ -486,15 +556,20 @@ public partial class StartMenuView : UserControl
         };
         if (folder != null) entries.Add(new("Take out of folder", () => Rearrange(() => pins.MoveOutOfFolder(pin))));
         entries.Add(new("Sort A to Z", list.Count > 1 ? () => Rearrange(() => pins.SortStart(folder)) : null));
+        // In a folder, an app goes with the folder.
+        if (folder == null && ChoosesHere)
+        {
+            entries.Add(new("Hide on this monitor", () => ShowHere(() => _host.ShowStartTileOn(_device, pin, false))));
+        }
         return entries;
     }
 
     private void ShowFolderMenu(UIElement target, PinFolder folder)
     {
         var pins = _host.Pins;
-        int at = pins.Start.IndexOf(folder);
-        if (at < 0) return;
-        Ui.ShowMenu(target, PlacementMode.MousePoint, new List<MenuEntry>
+        if (!pins.Start.Contains(folder)) return;
+        int at = ShownIndex(pins.Start, folder);
+        var entries = new List<MenuEntry>
         {
             new("Open", () => OpenFolder(folder, animate: true)),
             new("Rename", () => RenameFolder(folder)),
@@ -504,7 +579,12 @@ public partial class StartMenuView : UserControl
             new("Sort its apps A to Z", folder.Items.Count > 1 ? () => pins.SortStart(folder) : null),
             new(null, null),
             new("Ungroup apps", () => Rearrange(() => pins.Ungroup(folder))),
-        });
+        };
+        if (ChoosesHere)
+        {
+            entries.Add(new("Hide on this monitor", () => ShowHere(() => _host.ShowStartTileOn(_device, folder, false))));
+        }
+        Ui.ShowMenu(target, PlacementMode.MousePoint, entries);
     }
 
     private static readonly TileSize[] TileSizes = { TileSize.Small, TileSize.Medium, TileSize.Wide, TileSize.Large };
@@ -527,30 +607,50 @@ public partial class StartMenuView : UserControl
     {
         if (e.Handled) return;
         e.Handled = true;
+        Ui.ShowMenu(PinsArea, PlacementMode.MousePoint, PinsAreaEntries());
+    }
+
+    /// <summary>The menu between the tiles: the pins', or the open folder's.</summary>
+    private List<MenuEntry> PinsAreaEntries()
+    {
         var folder = _openFolder;
         var pins = _host.Pins;
         IList list = folder == null ? pins.Start : folder.Items;
-        if (folder == null)
+        if (folder != null)
         {
-            Ui.ShowMenu(PinsArea, ("Sort A to Z", list.Count > 1 ? () => Rearrange(() => pins.SortStart(null)) : null));
+            return new List<MenuEntry>
+            {
+                new("Back to the pins", () => OpenFolder(null, animate: true)),
+                new("Sort A to Z", list.Count > 1 ? () => Rearrange(() => pins.SortStart(folder)) : null),
+            };
         }
-        else
+        var entries = new List<MenuEntry>
         {
-            Ui.ShowMenu(PinsArea,
-                ("Back to the pins", () => OpenFolder(null, animate: true)),
-                ("Sort A to Z", list.Count > 1 ? () => Rearrange(() => pins.SortStart(folder)) : null));
-        }
+            new("Sort A to Z", list.Count > 1 ? () => Rearrange(() => pins.SortStart(null)) : null),
+        };
+        if (ChoosesHere) entries.Add(new("Shown on this monitor", null, Children: ShownHereEntries()));
+        return entries;
     }
 
     private void Pins_Changed(object? sender, NotifyCollectionChangedEventArgs e)
     {
         // The open folder was ungrouped, emptied, or read again from the settings.
         if (_openFolder != null && !_host.Pins.Start.Contains(_openFolder)) OpenFolder(null);
-        UpdatePinHint();
+        ApplyShown();
     }
 
-    private void UpdatePinHint() =>
-        PinHint.Visibility = _openFolder == null && _host.Pins.Start.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Says how to pin an app when no tile shows: nothing is pinned, or nothing is chosen for this monitor.</summary>
+    private void UpdatePinHint()
+    {
+        bool none = _openFolder == null && !_host.Pins.Start.Any(tile => tile.ShownInMenu);
+        PinHint.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
+        if (none)
+        {
+            PinHint.Text = _host.Pins.Start.Count == 0
+                ? _nothingPinned
+                : "None of the pinned apps is chosen for this monitor. Right-click here to choose some, or drag an app here.";
+        }
+    }
 
     // ------------------------------------------------------------------ folders
 
@@ -790,18 +890,23 @@ public partial class StartMenuView : UserControl
         var pins = _host.Pins;
         if (dragged is string path)
         {
+            PinnedItem? pinned;
             switch (drop.Onto)
             {
                 case PinFolder into:
-                    pins.PinToStart(path, into, -1);
+                    pinned = pins.PinToStart(path, into, -1);
                     break;
                 case PinnedItem onto:
-                    if (pins.PinToStart(path, null, -1) is { } pin) pins.Group(pin, onto);
+                    pinned = pins.PinToStart(path, null, -1);
+                    if (pinned != null) pins.Group(pinned, onto);
                     break;
                 default:
-                    pins.PinToStart(path, folder, drop.Index);
+                    pinned = pins.PinToStart(path, folder, drop.Index);
                     break;
             }
+            // Pinned here, so it shows here, whichever tiles were chosen for this monitor.
+            _host.ShowNewStartPinOn(_device, pinned);
+            ApplyShown();
             return;
         }
         if (dragged is not IStartTile tile) return;
@@ -1134,6 +1239,12 @@ public partial class StartMenuView : UserControl
 
     /// <summary>A pinned tile's right-click menu.</summary>
     internal List<MenuEntry> TileMenu(PinnedItem pin) => ItemEntries(pin.Item, pin.Path, pin);
+
+    /// <summary>The right-click menu between the tiles.</summary>
+    internal List<MenuEntry> PinsAreaMenu() => PinsAreaEntries();
+
+    /// <summary>What the hint among the pins says; null while it is not shown.</summary>
+    internal string? PinHintShown => PinHint.Visibility == Visibility.Visible ? PinHint.Text : null;
 
     /// <summary>What is still moved, scaled, faint or shown once every animation should be over; null when nothing.</summary>
     internal string? Unsettled()

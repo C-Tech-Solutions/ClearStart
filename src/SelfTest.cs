@@ -1386,6 +1386,14 @@ internal static partial class SelfTest
                     {
                         errors.Add("Tile sizes: " + ex);
                     }
+                    try
+                    {
+                        report["startPinsPerMonitor"] = await CheckStartPinsPerMonitorAsync(host, menu, stage, directory, errors);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add("Start pins per monitor: " + ex);
+                    }
                 }
                 finally
                 {

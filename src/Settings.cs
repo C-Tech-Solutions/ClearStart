@@ -150,7 +150,9 @@ public enum PinsShown
     None,
 }
 
-/// <summary>What is different about the bar on one monitor. Anything left out follows the general setting.</summary>
+/// <summary>
+/// What is different about the bar, and the start menu, on one monitor. Anything left out follows the general setting.
+/// </summary>
 public sealed class MonitorSettings
 {
     /// <summary>Which pinned apps this monitor's bar shows. Left out: taskbar.pinsOnAllMonitors decides.</summary>
@@ -163,6 +165,14 @@ public sealed class MonitorSettings
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? ChosenPins { get; set; }
+
+    /// <summary>
+    /// The pinned tiles the start menu shows when it opens on this monitor, each written the way startMenu.pinned
+    /// writes it. A folder shows, with all its apps, when any of them is here. Used while startMenu.pinsPerMonitor is
+    /// on, and kept while it is off. Left out: all of them.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? StartPins { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BarEdge? Edge { get; set; }
@@ -410,6 +420,27 @@ public sealed class TaskbarSettings
     };
 
     /// <summary>
+    /// Keeps each monitor's start menu tiles in step with the pins: one no longer pinned leaves the lists, and a folder
+    /// is on a monitor whole, so an app put in a folder shows wherever the folder does, and one taken out of it stays
+    /// there. <paramref name="pinned"/>: the start menu's pins in order; <paramref name="folders"/>: each folder's.
+    /// </summary>
+    public void FitStartPins(IReadOnlyCollection<string> pinned, IEnumerable<IReadOnlyCollection<string>> folders)
+    {
+        var all = new HashSet<string>(pinned, StringComparer.OrdinalIgnoreCase);
+        var groups = folders.ToList();
+        foreach (var monitor in Monitors.Values)
+        {
+            if (monitor?.StartPins is not { } chosen) continue;
+            var here = new HashSet<string>(chosen.Where(all.Contains), StringComparer.OrdinalIgnoreCase);
+            foreach (var folder in groups)
+            {
+                if (folder.Any(here.Contains)) here.UnionWith(folder);
+            }
+            monitor.StartPins = pinned.Where(here.Contains).ToList();
+        }
+    }
+
+    /// <summary>
     /// True when the settings ask for a bar on a monitor. Asking for none at all is not honoured: see
     /// ShellHost.ScreensWithBars.
     /// </summary>
@@ -457,7 +488,7 @@ public sealed class TaskbarSettings
                 // An empty list of chosen pins says something only while it is the list in force.
                 if (monitor.ChosenPins is { Count: 0 } && monitor.Pins != PinsShown.Chosen) monitor.ChosenPins = null;
                 if (monitor.Edge == null && monitor.Size == null && monitor.StartButton == null && monitor.Hidden == null
-                    && monitor.Pins == null && monitor.ChosenPins == null)
+                    && monitor.Pins == null && monitor.ChosenPins == null && monitor.StartPins == null)
                 {
                     Monitors.Remove(name);
                 }
@@ -564,6 +595,12 @@ public sealed class StartMenuSettings
 
     /// <summary>How big the pinned tiles are drawn, in percent of their usual size. 70 to 150.</summary>
     public int PinScale { get; set; } = 100;
+
+    /// <summary>
+    /// On: the menu shows on each monitor the pinned tiles chosen for it, its startPins under taskbar.monitors. Off:
+    /// all of them on every monitor.
+    /// </summary>
+    public bool PinsPerMonitor { get; set; }
 
     /// <summary>The column of places: folders, tools and anything else the Run dialog accepts.</summary>
     public List<PlaceEntry> Places { get; set; } = DefaultPlaces();
@@ -909,6 +946,7 @@ public sealed class Settings
         {
             if (monitor == null) continue;
             monitor.ChosenPins?.RemoveAll(string.IsNullOrWhiteSpace);
+            monitor.StartPins?.RemoveAll(string.IsNullOrWhiteSpace);
             monitors[TaskbarSettings.MonitorKey(name)] = monitor;
         }
         settings.Taskbar.Monitors = monitors;

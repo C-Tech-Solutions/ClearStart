@@ -1484,6 +1484,58 @@ internal sealed class ShellHost : IDisposable
         foreach (var bar in _bars) bar.RefreshApps();
     }
 
+    // ------------------------------------------------------------------ pinned tiles, monitor by monitor
+    //
+    // While startMenu.pinsPerMonitor is on, the start menu shows on each monitor the tiles chosen for it. A monitor
+    // shows them all until one is switched off there. The menu works out which show each time it opens.
+
+    /// <summary>The name Windows gives a monitor ("\\.\DISPLAY1"), whether a bar is on it or not.</summary>
+    public string? MonitorName(IntPtr monitor) =>
+        _bars.FirstOrDefault(bar => bar.Monitor == monitor)?.Device
+        ?? AppBarScreen.FromAllScreens().FirstOrDefault(screen => screen.HMonitor == monitor)?.DeviceName;
+
+    /// <summary>The pins whose tiles the start menu shows on a monitor; null when it shows all of them.</summary>
+    public HashSet<string>? StartPinsShownOn(string? device)
+    {
+        if (!Settings.Current.StartMenu.PinsPerMonitor || string.IsNullOrEmpty(device)) return null;
+        return Settings.Current.Taskbar.ForMonitor(device)?.StartPins is { } chosen
+            ? new HashSet<string>(chosen, StringComparer.OrdinalIgnoreCase)
+            : null;
+    }
+
+    /// <summary>
+    /// Shows a pinned tile in the start menu on one monitor, or takes it off there; a folder goes with all its apps.
+    /// From then on that monitor shows only the tiles chosen for it: the ones it showed, with this one added or left out.
+    /// </summary>
+    public void ShowStartTileOn(string? device, IStartTile tile, bool show)
+    {
+        if (string.IsNullOrEmpty(device)) return;
+        var shown = StartPinsShownOn(device);
+        var chosen = Pins.StartPins.Select(pin => pin.Path).Where(path => shown == null || shown.Contains(path)).ToList();
+        var paths = PinStore.PathsOf(tile).ToList();
+        chosen.RemoveAll(path => paths.Contains(path, StringComparer.OrdinalIgnoreCase));
+        if (show) chosen.AddRange(paths);
+        Settings.Current.Taskbar.EnsureMonitor(device).StartPins = chosen;
+        SaveSettings();
+        Log.Info($"Start menu on {TaskbarSettings.MonitorKey(device)}: {chosen.Count} pinned apps chosen");
+    }
+
+    /// <summary>The start menu shows every pinned tile on this monitor again, those pinned later too.</summary>
+    public void ShowAllStartTilesOn(string? device)
+    {
+        if (string.IsNullOrEmpty(device) || Settings.Current.Taskbar.ForMonitor(device) is not { StartPins: not null } monitor) return;
+        monitor.StartPins = null;
+        SaveSettings();
+        Log.Info($"Start menu on {TaskbarSettings.MonitorKey(device)}: every pinned app");
+    }
+
+    /// <summary>An app pinned in the start menu on a monitor shows there, whichever tiles were chosen for it before.</summary>
+    public void ShowNewStartPinOn(string? device, PinnedItem? pin)
+    {
+        if (pin == null || StartPinsShownOn(device) is not { } shown || shown.Contains(pin.Path)) return;
+        ShowStartTileOn(device, pin, true);
+    }
+
     /// <summary>
     /// The same as Win+D: puts every window away to show the desktop, and brings them back the next time.
     /// </summary>

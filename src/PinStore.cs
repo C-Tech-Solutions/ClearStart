@@ -12,6 +12,12 @@ internal interface IStartTile
 
     /// <summary>How big its tile is. Change it through <see cref="PinStore.Resize"/>, which keeps it.</summary>
     TileSize Size { get; set; }
+
+    /// <summary>
+    /// Whether the start menu shows it on the monitor it is open on, as the menu worked out with
+    /// <see cref="PinStore.Shows"/>. The apps in a folder show with it.
+    /// </summary>
+    bool ShownInMenu { get; set; }
 }
 
 internal sealed class PinnedItem : IStartTile, INotifyPropertyChanged
@@ -32,6 +38,19 @@ internal sealed class PinnedItem : IStartTile, INotifyPropertyChanged
             if (_size == value) return;
             _size = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Size)));
+        }
+    }
+
+    private bool _shownInMenu = true;
+
+    public bool ShownInMenu
+    {
+        get => _shownInMenu;
+        set
+        {
+            if (_shownInMenu == value) return;
+            _shownInMenu = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShownInMenu)));
         }
     }
 
@@ -157,6 +176,19 @@ internal sealed class PinFolder : IStartTile, INotifyPropertyChanged
         }
     }
 
+    private bool _shownInMenu = true;
+
+    public bool ShownInMenu
+    {
+        get => _shownInMenu;
+        set
+        {
+            if (_shownInMenu == value) return;
+            _shownInMenu = value;
+            Changed(nameof(ShownInMenu));
+        }
+    }
+
     /// <summary>The first four, drawn small on the folder's tile.</summary>
     public IReadOnlyList<PinnedItem> Preview => Items.Take(4).ToList();
 
@@ -201,6 +233,16 @@ internal sealed class PinStore
     /// <summary>Every pinned app in the start menu, those in folders too.</summary>
     public IEnumerable<PinnedItem> StartPins =>
         Start.SelectMany(tile => tile is PinFolder folder ? folder.Items : Enumerable.Repeat((PinnedItem)tile, 1));
+
+    /// <summary>The pins a tile stands for, named the way the settings file names them: its own, or a folder's.</summary>
+    internal static IEnumerable<string> PathsOf(IStartTile tile) =>
+        tile is PinFolder folder ? folder.Items.Select(pin => pin.Path) : new[] { ((PinnedItem)tile).Path };
+
+    /// <summary>
+    /// Whether a menu that shows these pins (null: all of them) shows a tile. A folder shows, with all its apps, when
+    /// any of them is among them.
+    /// </summary>
+    internal static bool Shows(IStartTile tile, HashSet<string>? shown) => shown == null || PathsOf(tile).Any(shown.Contains);
 
     public void Reload()
     {
@@ -592,6 +634,7 @@ internal sealed class PinStore
         Settings.Current.StartMenu.Pinned = paths;
         Settings.Current.StartMenu.PinFolders = folders.Count > 0 ? folders : null;
         Settings.Current.StartMenu.TileSizes = sizes.Count > 0 ? sizes : null;
+        Settings.Current.Taskbar.FitStartPins(paths, folders.Select(folder => folder.Items));
         if (Saves) Settings.Save();
     }
 

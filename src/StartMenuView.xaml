@@ -9,6 +9,8 @@
 
     <UserControl.Resources>
 
+        <BooleanToVisibilityConverter x:Key="ShownToVisibility"/>
+
         <!-- A row in the app list. Rows never take the keyboard focus, so typing always goes to the search box. -->
         <Style x:Key="AppRow" TargetType="ListBoxItem">
             <Setter Property="Focusable" Value="False"/>
@@ -312,6 +314,8 @@
                                     <ItemsControl.ItemContainerStyle>
                                         <Style TargetType="ContentPresenter">
                                             <Setter Property="local:TileGrid.Size" Value="{Binding Size}"/>
+                                            <!-- A tile not chosen for this monitor takes no room: see ApplyShown. -->
+                                            <Setter Property="Visibility" Value="{Binding ShownInMenu, Converter={StaticResource ShownToVisibility}}"/>
                                         </Style>
                                     </ItemsControl.ItemContainerStyle>
                                 </ItemsControl>

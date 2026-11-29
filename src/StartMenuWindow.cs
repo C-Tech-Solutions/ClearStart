@@ -151,6 +151,7 @@ internal sealed class StartMenuWindow : Window
         _retriedFocus = false;
 
         Place(monitor);
+        _view.ShowOn(_host.MonitorName(monitor));
         _view.Reset();
         Show();
         // Again now that it is visible: moving to a monitor with a different scale can resize the window.

@@ -1,0 +1,192 @@
+using System.IO;
+using ManagedShell.AppBar;
+
+namespace ClearStart;
+
+// The start menu's pinned tiles chosen monitor by monitor. Done in memory with apps from the list, through the calls
+// the menu and the settings page make, on two made-up displays; the monitors' entries and the switch are put back
+// after, and the caller puts back the pins. Nothing is saved.
+internal static partial class SelfTest
+{
+    /// <summary>
+    /// Tiles and a folder hidden on one monitor and shown on another, the tiles left closing up, an app pinned there
+    /// showing there, pins moved into and out of a folder and unpinned, all of them shown again, and the choices read
+    /// back through the settings file.
+    /// </summary>
+    private static async Task<object> CheckStartPinsPerMonitorAsync(ShellHost host, StartMenuView menu, Stage stage,
+        string directory, List<string> errors)
+    {
+        var settings = Settings.Current.StartMenu;
+        var taskbar = Settings.Current.Taskbar;
+        var pins = host.Pins;
+        var start = pins.Start;
+        var paths = host.Apps.Apps.Select(app => AppCatalog.PinPath(app)).OfType<string>()
+            .Where(path => path.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(6).ToList();
+        if (paths.Count < 6) return new { skipped = $"only {paths.Count} app(s) to pin" };
+
+        const string here = @"\\.\DISPLAY91", there = @"\\.\DISPLAY92";
+        bool switchBefore = settings.PinsPerMonitor;
+        var monitorsBefore = taskbar.Monitors;
+        var steps = new List<string>();
+        try
+        {
+            taskbar.Monitors = new Dictionary<string, MonitorSettings>(StringComparer.OrdinalIgnoreCase);
+            menu.SetQuery("");
+            menu.ShowFolder(null);
+            settings.Pinned = paths.Take(5).ToList();
+            settings.PinFolders = new List<PinFolderEntry> { new() { Name = "Tools", Items = new List<string> { paths[3], paths[4] } } };
+            settings.TileSizes = null;
+            pins.ReloadStart();
+
+            // The tiles as numbers, each the app's place in the list above; a folder as [its apps].
+            string Name(IStartTile tile) => tile is PinFolder folder
+                ? $"[{string.Join(" ", folder.Items.Select(pin => paths.IndexOf(pin.Path)))}]"
+                : paths.IndexOf(((PinnedItem)tile).Path).ToString();
+            PinnedItem Pin(int app) => pins.FindStart(paths[app]) ?? throw new InvalidOperationException($"app {app} is not pinned");
+            PinFolder Folder() => start.OfType<PinFolder>().First();
+            string Chosen(string device) => taskbar.ForMonitor(device)?.StartPins is { } list
+                ? string.Join(" ", list.Select(path => paths.IndexOf(path)))
+                : "all";
+
+            // What the menu shows, and what it draws: the same tiles, closed up, so the first one shown is where the
+            // first tile is with nothing hidden.
+            var first = menu.TilePlaces()[0];
+            void Expect(string what, string shown)
+            {
+                var places = menu.TilePlaces();
+                string now = string.Join(" ", start.Where(tile => tile.ShownInMenu).Select(Name));
+                string drawn = string.Join(" ", start.Where((_, i) => !places[i].IsEmpty).Select(Name));
+                steps.Add($"{what}: {now}; chosen here: {Chosen(here)}");
+                if (now != shown) errors.Add($"Start pins per monitor ({what}): the menu shows {now}, not {shown}");
+                if (drawn != now) errors.Add($"Start pins per monitor ({what}): the menu draws {drawn}, not {now}");
+                var firstShown = places.FirstOrDefault(place => !place.IsEmpty);
+                if (shown.Length > 0 && (Math.Abs(firstShown.X - first.X) > 0.5 || Math.Abs(firstShown.Y - first.Y) > 0.5))
+                {
+                    errors.Add($"Start pins per monitor ({what}): the first tile shown is at {firstShown.X:0},{firstShown.Y:0}, " +
+                        $"not where the first tile goes ({first.X:0},{first.Y:0}); the hidden ones should take no room");
+                }
+            }
+            void ExpectChosen(string what, string device, string chosen)
+            {
+                if (Chosen(device) != chosen) errors.Add($"Start pins per monitor ({what}): {TaskbarSettings.MonitorKey(device)} has {Chosen(device)} chosen, not {chosen}");
+            }
+            MenuEntry Entry(IEnumerable<MenuEntry> entries, string header) =>
+                entries.FirstOrDefault(entry => entry.Header == header)
+                ?? throw new InvalidOperationException($"no \"{header}\" in the menu");
+
+            // Off, as it starts: every tile everywhere, and nothing to choose in the menus.
+            settings.PinsPerMonitor = false;
+            menu.ShowOn(here);
+            Expect("off", "0 1 2 [3 4]");
+            if (menu.TileMenu(Pin(1)).Any(entry => entry.Header == "Hide on this monitor")
+                || menu.PinsAreaMenu().Any(entry => entry.Header == "Shown on this monitor"))
+            {
+                errors.Add("Start pins per monitor: with the switch off, the menus should not offer to choose the tiles for this monitor");
+            }
+
+            settings.PinsPerMonitor = true;
+            menu.ShowOn(here);
+            Expect("on, nothing chosen yet", "0 1 2 [3 4]");
+            if (!Entry(Entry(menu.PinsAreaMenu(), "Shown on this monitor").Children!, "All of them").Checked)
+            {
+                errors.Add("Start pins per monitor: \"All of them\" should be ticked before any is chosen");
+            }
+
+            // Hidden from a tile's own menu; the others close up. The other monitor still shows them all.
+            Entry(menu.TileMenu(Pin(1)), "Hide on this monitor").Action!();
+            Expect("1 hidden from its menu", "0 2 [3 4]");
+            ExpectChosen("1 hidden", here, "0 2 3 4");
+            ExpectChosen("1 hidden, the other monitor", there, "all");
+            await Task.Delay(400);
+            stage.Save(Path.Combine(directory, "startmenu-pins-per-monitor.png"));
+            menu.ShowOn(there);
+            Expect("on the other monitor", "0 1 2 [3 4]");
+            menu.ShowOn(here);
+            Expect("back on the first", "0 2 [3 4]");
+            if (Entry(menu.TileMenu(Pin(2)), "Move to front").Action == null)
+            {
+                errors.Add("Start pins per monitor: the second tile shown should be able to move to the front");
+            }
+
+            // A folder goes whole, from the menu between the pins.
+            Entry(Entry(menu.PinsAreaMenu(), "Shown on this monitor").Children!, "Tools (folder)").Action!();
+            Expect("the folder unticked", "0 2");
+            ExpectChosen("the folder unticked", here, "0 2");
+
+            // Into a folder, an app takes the folder with it; out of it, it stays. Unpinned, it leaves the lists.
+            pins.MoveStart(Pin(2), Folder(), -1);
+            Expect("2 put in the hidden folder", "0 [3 4 2]");
+            ExpectChosen("2 put in the folder", here, "0 3 4 2");
+            pins.MoveOutOfFolder(Pin(2));
+            Expect("2 taken out of the folder", "0 [3 4] 2");
+            pins.UnpinFromStart(paths[0]);
+            Expect("0 unpinned", "[3 4] 2");
+            ExpectChosen("0 unpinned", here, "3 4 2");
+
+            // Pinned in this monitor's menu, an app shows here, whatever was chosen. 1, hidden, stays first.
+            menu.DropOnTile(paths[0], start.IndexOf(Folder()), 0.1);
+            Expect("0 dragged in from the list, before the folder", "0 [3 4] 2");
+            ExpectChosen("0 dragged in", here, "0 3 4 2");
+            menu.DropOnTile(paths[5], start.Count - 1, 0.9);
+            Expect("5 dragged in after the last", "0 [3 4] 2 5");
+            ExpectChosen("5 dragged in", here, "0 3 4 2 5");
+
+            // Every one switched off: the hint says why the menu is empty.
+            foreach (var tile in start.ToList()) host.ShowStartTileOn(here, tile, false);
+            menu.ShowOn(here);
+            Expect("all switched off", "");
+            ExpectChosen("all switched off", here, "");
+            string? hint = menu.PinHintShown;
+            if (hint == null || !hint.Contains("chosen for this monitor"))
+            {
+                errors.Add($"Start pins per monitor: with none shown, the hint says \"{hint}\", not that none is chosen here");
+            }
+            taskbar.Tidy();
+            if (taskbar.ForMonitor(here)?.StartPins is not { Count: 0 }) errors.Add("Start pins per monitor: tidied, an empty choice should be kept");
+
+            // Through the settings file and back, and a hand-edited one.
+            host.ShowStartTileOn(here, Pin(2), true);
+            var read = Settings.Parse(Settings.Write(Settings.Current));
+            if (!read.StartMenu.PinsPerMonitor || read.Taskbar.ForMonitor(here)?.StartPins is not [var kept] ||
+                !string.Equals(kept, paths[2], StringComparison.OrdinalIgnoreCase) || read.Taskbar.ForMonitor(there) != null)
+            {
+                errors.Add("Start pins per monitor: the switch and the chosen tiles did not come back from the settings file");
+            }
+            var rough = Settings.Parse("""
+                {"startMenu":{"pinsPerMonitor":true},"taskbar":{"monitors":{"display9":{"startPins":[null,"  ","C:\\a.lnk"]}}}}
+                """);
+            if (!rough.StartMenu.PinsPerMonitor || rough.Taskbar.ForMonitor(@"\\.\DISPLAY9")?.StartPins is not { Count: 1 } ||
+                Settings.Parse("{}").StartMenu.PinsPerMonitor)
+            {
+                errors.Add("Start pins per monitor: a hand-edited file was not read as meant");
+            }
+
+            // All of them again, from the menu; switched off, every monitor shows them all and keeps its choice.
+            Entry(Entry(menu.PinsAreaMenu(), "Shown on this monitor").Children!, "All of them").Action!();
+            Expect("all of them again", "1 0 [3 4] 2 5");
+            ExpectChosen("all of them again", here, "all");
+            host.ShowStartTileOn(here, Pin(5), false);
+            settings.PinsPerMonitor = false;
+            menu.ShowOn(here);
+            Expect("switched off", "1 0 [3 4] 2 5");
+            ExpectChosen("switched off", here, "1 0 3 4 2");
+
+            // The settings page, with a choice on the first real display.
+            settings.PinsPerMonitor = true;
+            var screen = AppBarScreen.FromAllScreens().First();
+            host.ShowStartTileOn(screen.DeviceName, Pin(0), false);
+            var page = new SettingsView(host, SettingsPage.StartMenu) { Width = 880, Height = 2600 };
+            await DrawAsync(page, 880, 2600, Path.Combine(directory, "settings-startmenu-pins-per-monitor.png"));
+
+            settings.PinsPerMonitor = true;
+            menu.ShowOn(here);
+            return new { steps, menu = MenuLines(menu.PinsAreaMenu(), "") };
+        }
+        finally
+        {
+            settings.PinsPerMonitor = switchBefore;
+            taskbar.Monitors = monitorsBefore;
+            menu.ShowOn(null);
+        }
+    }
+}

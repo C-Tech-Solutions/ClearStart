@@ -293,8 +293,9 @@ public partial class StartMenuView
         UpdateLayout();
         foreach (var item in PinList.Items)
         {
+            // A tile not shown on this monitor does not move or grow.
             if (ReferenceEquals(item, landed) || PinList.ItemContainerGenerator.ContainerFromItem(item) is not UIElement cell
-                || TileOf(item) is not { } tile)
+                || !cell.IsVisible || TileOf(item) is not { } tile)
             {
                 continue;
             }
