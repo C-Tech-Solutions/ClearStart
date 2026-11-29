@@ -221,6 +221,9 @@ ClearStart starts with the apps pinned to the Windows taskbar, in the same order
 Microsoft Store among them. It keeps following them until you change the pins in ClearStart. From
 then on the list is ClearStart's own.
 
+A desktop app from the Microsoft Store has its windows under its pin, as on the Windows taskbar:
+a window that does not say which app it is counts as the Store app its program belongs to.
+
 To bring over apps pinned in Windows after that, click **Bring them over** beside **Apps pinned in
 Windows** on the Taskbar page of the settings. It pins each one that is not pinned in ClearStart
 yet, after the others. An app that is already there under the same name is left out, so nothing

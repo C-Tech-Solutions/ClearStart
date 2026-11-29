@@ -160,8 +160,12 @@ as each one says:
   nothing moves after half a minute or after a launch that failed. The open window an app brings
   up is moved once, but not when the app opened a new window, not after ten seconds, and not the
   one the closing start menu gives the focus back to. It also checks that with the switch off no
-  monitor is asked for. A test build was tried by hand, and apps opened on the clicked monitor;
-  the move of an app's open window has not been tried by hand yet.
+  monitor is asked for. A test build was tried by hand, and apps opened on the clicked monitor.
+  The move of an app's open window was tried by hand with a desktop app from the Microsoft Store,
+  and it did not move: its window was known only by its program file and its pin only by its
+  Store app, so they never matched. A window that does not say which app it is now counts as the
+  Store app its program belongs to, and the self-test checks that Windows' own Store apps give
+  their app id and ClearStart none. That fix has not been tried by hand yet.
 - **The start menu's layout:** all apps, the pinned tiles and the places can each go on the left,
   in the middle or on the right, the search box can go below them, and the list of apps has a width
   of its own, under **Settings → Start menu → Layout**. The self-test reads the new settings and
