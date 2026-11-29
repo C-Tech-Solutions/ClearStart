@@ -20,7 +20,7 @@ internal static partial class SelfTest
             errors.Add($"Open on monitor: a window in the middle went to {Text(middle)}, not the middle of the other work area");
         }
         var corner = LaunchWatch.Fit(Rect(-20, 900, 780, 1500), from, smaller);
-        if (corner.Width != 800 || corner.Height != 600 || corner.Left < smaller.Left || corner.Bottom > smaller.Bottom)
+        if (Text(corner) != Text(Rect(1920, 384, 2720, 984)))
         {
             errors.Add($"Open on monitor: a window over the edge went to {Text(corner)}, not all inside the other work area");
         }

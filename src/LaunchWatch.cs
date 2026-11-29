@@ -238,7 +238,8 @@ internal sealed class LaunchWatch
             Native.ShowWindowAsync(hwnd, 3 /* SW_SHOWMAXIMIZED */);
         }
 
-        if (moved) Log.Info($"Moved a new window of '{opening.Name}' to the monitor it was opened from");
-        else Log.Info($"Could not move a new window of '{opening.Name}' to the monitor it was opened from (error {Marshal.GetLastWin32Error()})");
+        // Only asked: the app can still put the window back where it wants it.
+        if (moved) Log.Info($"Asked a new window of '{opening.Name}' to move to the monitor it was opened from");
+        else Log.Info($"Could not ask a new window of '{opening.Name}' to move to the monitor it was opened from (error {Marshal.GetLastWin32Error()})");
     }
 }
