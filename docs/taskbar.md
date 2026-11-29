@@ -146,14 +146,22 @@ one window, and the app in front is highlighted.
 | Action | Result |
 | --- | --- |
 | Rest the mouse on a running app | Small live previews of its windows open next to the button |
-| Click, app not running | Opens it |
+| Click, app not running | Opens it, on this bar's monitor |
 | Click, one window | Brings it to the front, or minimizes it if it already was |
 | Click, several windows | Opens the previews at once; click one to switch to it |
 | On a preview: the × or a middle-click | Closes that window |
-| Shift+click or middle-click | Opens a new window |
+| Shift+click or middle-click | Opens a new window, on this bar's monitor |
 | Ctrl+Shift+click | Opens a new window as administrator |
 | Right-click | New window, pin or unpin, show or hide its pin on this taskbar, open file location, minimize / maximize / close |
 | Mouse wheel over the buttons | Scrolls them when there are more than fit |
+
+An app opened from a bar opens on that bar's monitor. ClearStart asks Windows to open it there, but
+many apps put their window back where it was last. So for half a minute after the click, each new
+window of that app that opens on another monitor is moved to the bar's monitor: the same size,
+made smaller only to fit, at the same place on the screen as a share of it. A maximized window is
+maximized there. A window that opens minimized or full screen stays where it opens, and so do the
+windows of an app run as administrator, which Windows does not let ClearStart move. Opening the app
+again from another bar in that half minute sends its next windows there instead.
 
 A window that is minimized shrinks into its button on ClearStart's bar, and grows out of it when it
 comes back: on the bar of its own monitor if that bar lists it, whichever edge the bar is on.

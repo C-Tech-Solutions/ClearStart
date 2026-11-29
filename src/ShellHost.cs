@@ -65,6 +65,8 @@ internal sealed class ShellHost : IDisposable
     private readonly DispatcherTimer _explorerTimer;
     // Keeps the bars' room on the desktop for a while after each change to the displays (see RoomWatch).
     private readonly RoomWatch _roomWatch;
+    // Moves the windows of an app opened from a monitor's taskbar or start menu to that monitor (see OpenOn).
+    private readonly LaunchWatch _launchWatch;
     // Explorer's main taskbar window the bars are docked through. Explorer forgets the bars when it starts again.
     private IntPtr _explorerTaskbar;
     // The Explorer that shows the Windows taskbar, watched so that ClearStart's tray steps back the moment it closes.
@@ -174,6 +176,10 @@ internal sealed class ShellHost : IDisposable
             QueueScreenCheck();
         };
         _roomWatch = new RoomWatch(() => _bars, _dispatcher);
+        _launchWatch = new LaunchWatch(
+            () => TaskView.OfType<ApplicationWindow>().Select(window =>
+                (window.Handle, (Func<IReadOnlyList<string>>)(() => TaskbarApps.KeysOf(window)))),
+            TaskView, LaunchWatch.MoveTo, () => DateTime.UtcNow, _dispatcher);
         _explorerTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
         {
             Interval = TimeSpan.FromSeconds(1),
@@ -221,6 +227,21 @@ internal sealed class ShellHost : IDisposable
     public int BarCount => _bars.Count;
 
     public bool HasRenderedBars { get; private set; }
+
+    /// <summary>
+    /// Opens an app from a monitor's taskbar or start menu so that it shows on that monitor: Windows is asked to open
+    /// it there, and for half a minute its new windows that open on another monitor are moved there (see
+    /// <see cref="LaunchWatch"/>). The self-test opens nothing, and watches for nothing.
+    /// </summary>
+    /// <param name="appKeys">What tells the app's windows apart, as the taskbar groups them.</param>
+    /// <param name="open">Opens the app; false when it did not open.</param>
+    public bool OpenOn(IntPtr monitor, string name, IEnumerable<string> appKeys, Func<bool> open)
+    {
+        var opening = Mode == HostMode.SelfTest || _disposed ? null : _launchWatch.Watch(name, appKeys, monitor);
+        bool opened = open();
+        if (!opened) _launchWatch.Drop(opening);
+        return opened;
+    }
 
     public void Start()
     {
@@ -1852,6 +1873,7 @@ internal sealed class ShellHost : IDisposable
             _screenTimer.Stop();
             _wakeTimer.Stop();
             _roomWatch.Stop();
+            _launchWatch.Stop();
             _explorerTimer.Stop();
             _trayTimer.Stop();
             _menuAfterSettings?.Stop();

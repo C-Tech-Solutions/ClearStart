@@ -70,8 +70,20 @@ internal static class Native
         [MarshalAs(UnmanagedType.LPWStr)] public string? lpClass;
         public IntPtr hkeyClass;
         public uint dwHotKey;
-        public IntPtr hIcon;
+        // One field in Windows for two things: the icon, or (with SEE_MASK_HMONITOR) the monitor to open on.
+        public IntPtr hMonitor;
         public IntPtr hProcess;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct WINDOWPLACEMENT
+    {
+        public int length;
+        public int flags;
+        public int showCmd;
+        public POINT ptMinPosition;
+        public POINT ptMaxPosition;
+        public RECT rcNormalPosition;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -175,6 +187,8 @@ internal static class Native
     internal const uint SWP_NOACTIVATE = 0x0010;
     internal const uint SWP_SHOWWINDOW = 0x0040;
     internal const uint SWP_HIDEWINDOW = 0x0080;
+    /// <summary>Only posts the change to the window's thread: a busy program cannot hold the caller up.</summary>
+    internal const uint SWP_ASYNCWINDOWPOS = 0x4000;
     internal static readonly IntPtr HWND_TOPMOST = new(-1);
     internal static readonly IntPtr HWND_BOTTOM = new(1);
 
@@ -301,6 +315,17 @@ internal static class Native
 
     [DllImport("user32.dll")]
     internal static extern bool ShowWindow(IntPtr hwnd, int cmd);
+
+    /// <summary>Like ShowWindow, but only posts the request: a busy program cannot hold the caller up.</summary>
+    [DllImport("user32.dll")]
+    internal static extern bool ShowWindowAsync(IntPtr hwnd, int cmd);
+
+    /// <summary>True while the window is maximized.</summary>
+    [DllImport("user32.dll")]
+    internal static extern bool IsZoomed(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    internal static extern bool GetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT placement);
 
     [DllImport("user32.dll")]
     internal static extern bool IsWindowVisible(IntPtr hwnd);

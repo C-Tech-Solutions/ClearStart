@@ -29,7 +29,7 @@ All apps, Pinned and Places sit side by side, in the order you choose: see [Layo
 | Action | Result |
 | --- | --- |
 | Type | Searches the apps, and from the second letter Windows' settings and tools too. The arrow keys move through the results; Enter opens the highlighted one or the first match. When nothing matches, Enter runs what was typed as a command. Esc clears the search, then closes an open folder, then closes the menu |
-| Click an app or a pinned tile | Opens it. Ctrl+Shift+click on a tile opens it as administrator |
+| Click an app or a pinned tile | Opens it, on the monitor the menu is open on, the way [an app opened from a bar](taskbar.md#app-buttons) does. Ctrl+Shift+click on a tile opens it as administrator |
 | Right-click an app or a pinned tile | Open, run as administrator, pin or unpin from Start and the taskbar, open file location, properties. A pinned tile also has its [size](#tile-sizes), move to front, move to a folder (or a new one), take out of its folder, and sort A to Z, and, with [pinned apps chosen for each monitor](#pinned-apps-on-each-monitor) or more than one taskbar, hide on this monitor. Properties is Windows' own Properties window: for a pinned shortcut the shortcut's, for a program the program's. A Store app has none, so it is greyed out |
 | Drag a pinned tile | Moves it among the pins. Dropped on another tile, it makes a folder of the two; dropped on a folder, it goes in |
 | Drag an app from the list onto the pins | Pins it where it is dropped: between tiles, into a folder, or onto a tile to make a folder of the two |

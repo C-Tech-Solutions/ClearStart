@@ -1,0 +1,128 @@
+namespace ClearStart;
+
+// Apps opening on the monitor they were opened from, worked out on made-up windows and monitors: nothing is opened
+// and no window is moved.
+internal static partial class SelfTest
+{
+    private static List<string> CheckOpenOnMonitor(List<string> errors)
+    {
+        var steps = new List<string>();
+        static Native.RECT Rect(int left, int top, int right, int bottom) =>
+            new() { Left = left, Top = top, Right = right, Bottom = bottom };
+        static string Text(Native.RECT r) => $"{r.Left},{r.Top},{r.Right},{r.Bottom}";
+
+        // Where a window goes: the same size, its middle at the same share of the other work area, all of it inside.
+        var from = Rect(0, 0, 1920, 1040);
+        var smaller = Rect(1920, 0, 3200, 984);
+        var middle = LaunchWatch.Fit(Rect(560, 220, 1360, 820), from, smaller);
+        if (Text(middle) != Text(Rect(2160, 192, 2960, 792)))
+        {
+            errors.Add($"Open on monitor: a window in the middle went to {Text(middle)}, not the middle of the other work area");
+        }
+        var corner = LaunchWatch.Fit(Rect(-20, 900, 780, 1500), from, smaller);
+        if (corner.Width != 800 || corner.Height != 600 || corner.Left < smaller.Left || corner.Bottom > smaller.Bottom)
+        {
+            errors.Add($"Open on monitor: a window over the edge went to {Text(corner)}, not all inside the other work area");
+        }
+        var big = LaunchWatch.Fit(Rect(0, 0, 1900, 1040), from, smaller);
+        if (Text(big) != Text(smaller))
+        {
+            errors.Add($"Open on monitor: a window bigger than the other work area went to {Text(big)}, not made to fit it");
+        }
+        var left = Rect(-1280, 0, 0, 984);
+        var toLeft = LaunchWatch.Fit(Rect(1520, 100, 1920, 400), from, left);
+        if (toLeft.Width != 400 || toLeft.Height != 300 || toLeft.Right != 0 || toLeft.Left < left.Left)
+        {
+            errors.Add($"Open on monitor: a window at the right edge went to {Text(toLeft)} on a monitor to the left");
+        }
+        steps.Add("a window keeps its size and its place as a share of the screen, made smaller only to fit");
+
+        // The watch, on made-up windows. Each is a handle and what tells its app apart.
+        var windows = new List<(IntPtr Handle, string[] Keys)>
+        {
+            (new IntPtr(1), new[] { "file:C:\\Apps\\a.exe" }),
+            (new IntPtr(2), new[] { "id:App.B" }),
+        };
+        var moves = new List<string>();
+        DateTime now = new(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        IntPtr one = new(101), two = new(102);
+        var watch = new LaunchWatch(
+            () => windows.Select(w => (w.Handle, (Func<IReadOnlyList<string>>)(() => w.Keys))),
+            null, (handle, opening) => moves.Add($"{handle}>{(opening.Monitor == one ? "one" : "two")}"), () => now, null);
+        void Add(int handle, params string[] keys) => windows.Add((new IntPtr(handle), keys));
+        string Moved()
+        {
+            watch.Check();
+            string list = string.Join(" ", moves);
+            moves.Clear();
+            return list;
+        }
+
+        // Nothing to watch for: no monitor, or only what names a single window.
+        if (watch.Watch("A", new[] { "file:C:\\Apps\\a.exe" }, IntPtr.Zero) != null ||
+            watch.Watch("A", new[] { "window:1" }, one) != null || watch.Watching)
+        {
+            errors.Add("Open on monitor: a launch with no monitor, or nothing to tell its windows apart, was watched for");
+        }
+        steps.Add("no monitor or nothing to tell the app's windows apart: nothing watched");
+
+        // Only the app's new windows are moved, each once; one there before the launch, and other apps', are not.
+        watch.Watch("A", new[] { "file:C:\\Apps\\a.exe" }, one);
+        Add(3, "file:c:\\apps\\A.EXE");
+        Add(4, "file:C:\\Apps\\c.exe");
+        string moved = Moved();
+        if (moved != "3>one") errors.Add($"Open on monitor: after a launch of A the moves were '{moved}', not '3>one'");
+        moved = Moved();
+        if (moved != "") errors.Add($"Open on monitor: a window was moved twice ('{moved}')");
+        steps.Add("only the app's new windows are moved, each once");
+
+        // A later launch of the same app from the other monitor: its windows go there.
+        watch.Watch("A", new[] { "file:C:\\Apps\\a.exe" }, two);
+        Add(5, "file:C:\\Apps\\a.exe");
+        moved = Moved();
+        if (moved != "5>two" || watch.Openings.Count != 1)
+        {
+            errors.Add($"Open on monitor: after A was opened again from the other monitor the moves were '{moved}' " +
+                $"with {watch.Openings.Count} launches watched for");
+        }
+        steps.Add("a later launch of the same app wins");
+
+        // Two apps at once, and a window that could be either's goes with the later launch.
+        watch.Watch("B", new[] { "id:App.B" }, one);
+        Add(6, "id:App.B");
+        Add(7, "file:C:\\Apps\\a.exe");
+        Add(8, "file:C:\\Apps\\a.exe", "id:App.B");
+        moved = Moved();
+        if (moved != "6>one 7>two 8>one") errors.Add($"Open on monitor: with A and B opened the moves were '{moved}', not '6>one 7>two 8>one'");
+        steps.Add("two apps opened at once each go to their own monitor");
+
+        // A window whose program cannot be asked about is passed over.
+        windows.Add((new IntPtr(9), null!));
+        moved = Moved();
+        if (moved != "") errors.Add($"Open on monitor: a window that could not be asked about gave the moves '{moved}'");
+
+        // Half a minute on, the launches are over, and windows that come then stay where they open.
+        now += LaunchWatch.HowLong;
+        Add(10, "file:C:\\Apps\\a.exe");
+        moved = Moved();
+        if (moved != "" || watch.Watching) errors.Add($"Open on monitor: after half a minute the moves were '{moved}', watching={watch.Watching}");
+        steps.Add("after half a minute nothing more is moved");
+
+        // A launch after that watches afresh: window 10, there before it, stays.
+        watch.Watch("A", new[] { "file:C:\\Apps\\a.exe" }, one);
+        Add(11, "file:C:\\Apps\\a.exe");
+        moved = Moved();
+        if (moved != "11>one") errors.Add($"Open on monitor: a launch after the watch ended gave the moves '{moved}', not '11>one'");
+        watch.Stop();
+
+        // A launch that did not happen after all is dropped.
+        var dropped = watch.Watch("A", new[] { "file:C:\\Apps\\a.exe" }, one);
+        watch.Drop(dropped);
+        Add(12, "file:C:\\Apps\\a.exe");
+        moved = Moved();
+        if (moved != "" || watch.Watching) errors.Add($"Open on monitor: a dropped launch gave the moves '{moved}', watching={watch.Watching}");
+        steps.Add("a launch that failed is dropped");
+
+        return steps;
+    }
+}

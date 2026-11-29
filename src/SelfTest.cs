@@ -173,6 +173,16 @@ internal static partial class SelfTest
                 errors.Add("Room watch: " + ex);
             }
 
+            // Apps opening on the monitor they were opened from, on made-up windows: nothing is opened or moved.
+            try
+            {
+                report["openOnMonitor"] = CheckOpenOnMonitor(errors);
+            }
+            catch (Exception ex)
+            {
+                errors.Add("Open on monitor: " + ex);
+            }
+
             // Apps installed or removed while ClearStart runs: the apps folder read again, and the self-test's own list
             // and a folder of its own changed. No app is installed or removed, and the Start menu folders are not touched.
             try

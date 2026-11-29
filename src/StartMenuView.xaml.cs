@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -408,13 +409,24 @@ public partial class StartMenuView : UserControl
 
     // ------------------------------------------------------------------ apps and pins
 
-    /// <summary>Opens an app, or a Windows setting or tool from the search results.</summary>
-    private void Open(object item, bool elevated = false)
+    /// <summary>
+    /// Opens an app, or a Windows setting or tool from the search results. An app opens on the monitor the menu is on
+    /// (see <see cref="ShellHost.OpenOn"/>).
+    /// </summary>
+    /// <param name="pin">The tile the app was opened from, if it was one.</param>
+    private void Open(object item, bool elevated = false, PinnedItem? pin = null)
     {
         switch (item)
         {
             case ShellItem app:
-                Launcher.Launch(app, elevated);
+                IntPtr monitor = PresentationSource.FromVisual(this) is HwndSource source
+                    ? Native.MonitorFromWindow(source.Handle, 0 /* MONITOR_DEFAULTTONULL */)
+                    : IntPtr.Zero;
+                // What tells the app's windows apart, worked out as for a pin of it.
+                var keys = monitor == IntPtr.Zero ? Array.Empty<string>()
+                    : (pin ?? (AppCatalog.PinPath(app) is { } path ? new PinnedItem(path, app) : null))?.AppKeys
+                        ?? Array.Empty<string>();
+                _host.OpenOn(monitor, app.DisplayName, keys, () => Launcher.Launch(app, elevated, monitor));
                 break;
             case WindowsFeature feature:
                 // A settings page is not a program, and cannot run as administrator.
@@ -503,7 +515,7 @@ public partial class StartMenuView : UserControl
         {
             case PinnedItem pin:
                 bool elevated = Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift);
-                Ui.Safe(() => Open(pin.Item, elevated), "Open");
+                Ui.Safe(() => Open(pin.Item, elevated, pin), "Open");
                 break;
             case PinFolder folder:
                 Ui.Safe(() => OpenFolder(folder, animate: true), "Open folder");
