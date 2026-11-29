@@ -99,6 +99,14 @@ internal static partial class SelfTest
                 errors.Add("Start pins per monitor: with the switch off and one taskbar, a tile's menu should not offer to hide it on this monitor");
             }
 
+            // Pinned from an app's menu, or "All of them" chosen, with the switch off: it stays off.
+            var app5 = host.Apps.Apps.First(app => string.Equals(AppCatalog.PinPath(app), paths[5], StringComparison.OrdinalIgnoreCase));
+            Entry(menu.AppMenu(app5), "Pin to Start").Action!();
+            Expect("5 pinned with the switch off", "0 1 2 [3 4] 5");
+            Entry(PinnedHere(), "All of them").Action!();
+            if (settings.PinsPerMonitor) errors.Add("Start pins per monitor: pinning an app or choosing all of them switched it on");
+            pins.UnpinFromStart(paths[5]);
+
             // Switched on from that menu, and off again.
             Entry(PinnedHere(), "Choose them for each monitor").Action!();
             if (!settings.PinsPerMonitor) errors.Add("Start pins per monitor: \"Choose them for each monitor\" did not switch it on");

@@ -120,21 +120,27 @@ public partial class StartMenuView : UserControl
     /// </summary>
     private bool OffersHideHere => ChoosesHere || (KnowsMonitor && _host.BarCount > 1);
 
-    /// <summary>
-    /// Changes which tiles show on this monitor; the others close up or make room. Chosen while every monitor shows them
-    /// all, it switches on choosing them for each monitor, this one starting from every tile, as it showed them.
-    /// </summary>
+    /// <summary>Changes which tiles show on this monitor; the others close up or make room.</summary>
     private void ShowHere(Action change) => Rearrange(() =>
     {
-        _host.SetStartPinsPerMonitor(true, startFromAllOn: _device);
         change();
         ApplyShown();
     });
 
     /// <summary>
+    /// A tile shown or hidden on this monitor by choice. Chosen while every monitor shows them all, it switches on
+    /// choosing them for each monitor, this one starting from every tile, as it showed them.
+    /// </summary>
+    private void ChooseHere(IStartTile tile, bool show) => ShowHere(() =>
+    {
+        _host.SetStartPinsPerMonitor(true, startFromAllOn: _device);
+        _host.ShowStartTileOn(_device, tile, show);
+    });
+
+    /// <summary>
     /// The pinned apps on this monitor, from the menu between the pins: whether they are chosen for each monitor, all of
     /// them, and then each tile, ticked when it shows, and the settings page. Ticking or unticking one makes it only the
-    /// ticked ones, and switches choosing them for each monitor on if it was off.
+    /// ticked ones, and switches choosing them for each monitor on if it was off; "All of them" leaves the switch as it is.
     /// </summary>
     private List<MenuEntry> PinnedHereEntries()
     {
@@ -156,7 +162,7 @@ public partial class StartMenuView : UserControl
         {
             bool here = tile.ShownInMenu;
             entries.Add(new MenuEntry(tile is PinFolder ? tile.Name + " (folder)" : tile.Name,
-                () => ShowHere(() => _host.ShowStartTileOn(_device, tile, !here)), Checked: here));
+                () => ChooseHere(tile, !here), Checked: here));
         }
         entries.Add(new MenuEntry(null, null));
         entries.Add(new MenuEntry("More in Settings…", () => { _close(); _host.ShowSettings(SettingsPage.StartMenu); }));
@@ -585,7 +591,7 @@ public partial class StartMenuView : UserControl
         // In a folder, an app goes with the folder.
         if (folder == null && OffersHideHere)
         {
-            entries.Add(new("Hide on this monitor", () => ShowHere(() => _host.ShowStartTileOn(_device, pin, false))));
+            entries.Add(new("Hide on this monitor", () => ChooseHere(pin, false)));
         }
         return entries;
     }
@@ -608,7 +614,7 @@ public partial class StartMenuView : UserControl
         };
         if (OffersHideHere)
         {
-            entries.Add(new("Hide on this monitor", () => ShowHere(() => _host.ShowStartTileOn(_device, folder, false))));
+            entries.Add(new("Hide on this monitor", () => ChooseHere(folder, false)));
         }
         Ui.ShowMenu(target, PlacementMode.MousePoint, entries);
     }
@@ -1272,6 +1278,9 @@ public partial class StartMenuView : UserControl
 
     /// <summary>A pinned tile's right-click menu.</summary>
     internal List<MenuEntry> TileMenu(PinnedItem pin) => ItemEntries(pin.Item, pin.Path, pin);
+
+    /// <summary>An app's right-click menu in the list.</summary>
+    internal List<MenuEntry> AppMenu(ShellItem app) => ItemEntries(app, AppCatalog.PinPath(app), null);
 
     /// <summary>The right-click menu between the tiles.</summary>
     internal List<MenuEntry> PinsAreaMenu() => PinsAreaEntries();
