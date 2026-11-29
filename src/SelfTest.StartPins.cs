@@ -131,6 +131,11 @@ internal static partial class SelfTest
             menu.DropOnTile(paths[5], start.Count - 1, 0.9);
             Expect("5 dragged in after the last", "0 [3 4] 2 5");
             ExpectChosen("5 dragged in", here, "0 3 4 2 5");
+            // An app pinned already but hidden here, dragged in from the list (which drags its pin), shows here, even
+            // dropped next to where it is.
+            menu.DropOnTile(Pin(1), start.IndexOf(Pin(0)), 0.1);
+            Expect("1, pinned but hidden, dragged in from the list", "1 0 [3 4] 2 5");
+            ExpectChosen("1 dragged in", here, "1 0 3 4 2 5");
 
             // Every one switched off: the hint says why the menu is empty.
             foreach (var tile in start.ToList()) host.ShowStartTileOn(here, tile, false);
@@ -171,6 +176,16 @@ internal static partial class SelfTest
             menu.ShowOn(here);
             Expect("switched off", "1 0 [3 4] 2 5");
             ExpectChosen("switched off", here, "1 0 3 4 2");
+
+            // Chosen by hand in the file, one app of a folder brings the folder; it stays when that app is unpinned.
+            settings.PinsPerMonitor = true;
+            taskbar.EnsureMonitor(there).StartPins = new List<string> { paths[3] };
+            pins.ReloadStart();
+            ExpectChosen("one app of the folder chosen by hand", there, "3 4");
+            pins.UnpinFromStart(paths[3]);
+            menu.ShowOn(there);
+            Expect("the app that named the folder unpinned, on the other monitor", "[4]");
+            ExpectChosen("the app that named the folder unpinned", there, "4");
 
             // The settings page, with a choice on the first real display, scrolled to the group. A stage taller
             // than the screen would be cut off at the screen's height.

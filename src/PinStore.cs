@@ -536,6 +536,13 @@ internal sealed class PinStore
         var settings = Settings.Current.StartMenu;
         var paths = settings.Pinned ?? ReadWindowsPins("StartMenu");
         var pinned = new HashSet<string>(paths.Where(path => !string.IsNullOrWhiteSpace(path)), StringComparer.OrdinalIgnoreCase);
+        // A monitor's list edited by hand may name only some of a folder's apps. The folder shows whole, so all of them
+        // are listed before a change takes out the one that named it.
+        if (settings.Pinned != null)
+        {
+            Settings.Current.Taskbar.FitStartPins(paths.Where(path => !string.IsNullOrWhiteSpace(path)).ToList(),
+                (settings.PinFolders ?? new List<PinFolderEntry>()).Select(entry => entry.Items));
+        }
 
         // Which folder each pin is in. One listed in two stays in the first.
         var folderOf = new Dictionary<string, PinFolderEntry>(StringComparer.OrdinalIgnoreCase);

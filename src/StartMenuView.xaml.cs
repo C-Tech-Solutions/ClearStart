@@ -798,7 +798,8 @@ public partial class StartMenuView : UserControl
                 cells.Add((i, tile, cell.TransformToVisual(DropLayer).TransformBounds(new Rect(cell.RenderSize))));
             }
         }
-        int own = dragged is IStartTile draggedTile ? items.IndexOf(draggedTile) : -1;
+        // One not shown here, dragged in from the list, lands even next to where it is.
+        int own = dragged is IStartTile { ShownInMenu: true } draggedTile ? items.IndexOf(draggedTile) : -1;
         if (cells.Count == 0) return new PinDrop(items.Count, null, Rect.Empty, own < 0);
 
         int index;
@@ -924,6 +925,12 @@ public partial class StartMenuView : UserControl
             default:
                 pins.MoveStart(tile, folder, drop.Index);
                 break;
+        }
+        // An app pinned already but not shown on this monitor, dragged in from the list, shows here now.
+        if (tile is PinnedItem moved)
+        {
+            _host.ShowNewStartPinOn(_device, moved);
+            ApplyShown();
         }
     }
 
