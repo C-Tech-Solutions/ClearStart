@@ -10,7 +10,8 @@ namespace ClearStart;
 internal static partial class SelfTest
 {
     /// <summary>
-    /// Tiles and a folder hidden on one monitor and shown on another, the tiles left closing up, an app pinned there
+    /// The switch and a tile's choice from the menu between the pins, tiles and a folder hidden on one monitor and shown
+    /// on another, the tiles left closing up, an app pinned there
     /// showing there, pins moved into and out of a folder and unpinned, all of them shown again, and the choices read
     /// back through the settings file.
     /// </summary>
@@ -75,23 +76,51 @@ internal static partial class SelfTest
                 entries.FirstOrDefault(entry => entry.Header == header)
                 ?? throw new InvalidOperationException($"no \"{header}\" in the menu");
 
-            // Off, as it starts: every tile everywhere, and nothing to choose in the menus.
+            // Off, as it starts: every tile everywhere. The menu between the pins offers the switch, unticked, all the
+            // tiles, ticked, and the settings; with one taskbar, a tile's own menu does not offer to hide it here.
             settings.PinsPerMonitor = false;
             menu.ShowOn(here);
             Expect("off", "0 1 2 [3 4]");
-            if (menu.TileMenu(Pin(1)).Any(entry => entry.Header == "Hide on this monitor")
-                || menu.PinsAreaMenu().Any(entry => entry.Header == "Shown on this monitor"))
+            List<MenuEntry> PinnedHere() => Entry(menu.PinsAreaMenu(), "Pinned apps on this monitor").Children!.ToList();
+            MenuEntry TileEntry(IStartTile tile)
             {
-                errors.Add("Start pins per monitor: with the switch off, the menus should not offer to choose the tiles for this monitor");
+                var entries = PinnedHere();
+                return entries[entries.FindIndex(entry => entry.Header == "All of them") + 2 + start.IndexOf(tile)];
+            }
+            var offered = PinnedHere();
+            if (Entry(offered, "Choose them for each monitor").Checked || !Entry(offered, "All of them").Checked ||
+                start.Any(tile => !TileEntry(tile).Checked) || Entry(offered, "More in Settings…").Action == null)
+            {
+                errors.Add("Start pins per monitor: with the switch off, the menu between the pins should offer it unticked, " +
+                    "every tile ticked, and the settings");
+            }
+            if (menu.TileMenu(Pin(1)).Any(entry => entry.Header == "Hide on this monitor"))
+            {
+                errors.Add("Start pins per monitor: with the switch off and one taskbar, a tile's menu should not offer to hide it on this monitor");
             }
 
-            settings.PinsPerMonitor = true;
-            menu.ShowOn(here);
-            Expect("on, nothing chosen yet", "0 1 2 [3 4]");
-            if (!Entry(Entry(menu.PinsAreaMenu(), "Shown on this monitor").Children!, "All of them").Checked)
+            // Switched on from that menu, and off again.
+            Entry(PinnedHere(), "Choose them for each monitor").Action!();
+            if (!settings.PinsPerMonitor) errors.Add("Start pins per monitor: \"Choose them for each monitor\" did not switch it on");
+            Expect("on from the menu, nothing chosen yet", "0 1 2 [3 4]");
+            if (!Entry(PinnedHere(), "Choose them for each monitor").Checked || !Entry(PinnedHere(), "All of them").Checked)
             {
-                errors.Add("Start pins per monitor: \"All of them\" should be ticked before any is chosen");
+                errors.Add("Start pins per monitor: switched on, before any is chosen, the switch and \"All of them\" should be ticked");
             }
+            Entry(PinnedHere(), "Choose them for each monitor").Action!();
+            if (settings.PinsPerMonitor) errors.Add("Start pins per monitor: \"Choose them for each monitor\" did not switch it off");
+
+            // A tile unticked there with the switch off switches it on, this monitor starting from every tile, as it
+            // showed them, not from a choice kept for it from before. The other monitor still shows them all.
+            taskbar.EnsureMonitor(here).StartPins = new List<string> { paths[0] };
+            TileEntry(Pin(2)).Action!();
+            if (!settings.PinsPerMonitor) errors.Add("Start pins per monitor: a tile unticked in the menu with the switch off did not switch it on");
+            Expect("2 unticked with the switch off", "0 1 [3 4]");
+            ExpectChosen("2 unticked with the switch off", here, "0 1 3 4");
+            ExpectChosen("2 unticked with the switch off, the other monitor", there, "all");
+            TileEntry(Pin(2)).Action!();
+            Expect("2 ticked again", "0 1 2 [3 4]");
+            ExpectChosen("2 ticked again", here, "0 1 2 3 4");
 
             // Hidden from a tile's own menu; the others close up. The other monitor still shows them all.
             Entry(menu.TileMenu(Pin(1)), "Hide on this monitor").Action!();
@@ -110,7 +139,7 @@ internal static partial class SelfTest
             }
 
             // A folder goes whole, from the menu between the pins.
-            Entry(Entry(menu.PinsAreaMenu(), "Shown on this monitor").Children!, "Tools (folder)").Action!();
+            Entry(PinnedHere(), "Tools (folder)").Action!();
             Expect("the folder unticked", "0 2");
             ExpectChosen("the folder unticked", here, "0 2");
 
@@ -168,7 +197,7 @@ internal static partial class SelfTest
             }
 
             // All of them again, from the menu; switched off, every monitor shows them all and keeps its choice.
-            Entry(Entry(menu.PinsAreaMenu(), "Shown on this monitor").Children!, "All of them").Action!();
+            Entry(PinnedHere(), "All of them").Action!();
             Expect("all of them again", "1 0 [3 4] 2 5");
             ExpectChosen("all of them again", here, "all");
             host.ShowStartTileOn(here, Pin(5), false);

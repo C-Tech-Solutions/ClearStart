@@ -108,25 +108,46 @@ public partial class StartMenuView : UserControl
         UpdatePinHint();
     }
 
-    /// <summary>True when the tiles shown are chosen for each monitor, and the menu knows which monitor it is on.</summary>
-    private bool ChoosesHere => Settings.Current.StartMenu.PinsPerMonitor && !string.IsNullOrEmpty(_device);
+    /// <summary>True when the menu knows which monitor it is on, so the tiles can be chosen for that monitor.</summary>
+    private bool KnowsMonitor => !string.IsNullOrEmpty(_device);
 
-    /// <summary>Changes which tiles show on this monitor; the others close up or make room.</summary>
+    /// <summary>True when the tiles shown are chosen for each monitor, and the menu knows which monitor it is on.</summary>
+    private bool ChoosesHere => Settings.Current.StartMenu.PinsPerMonitor && KnowsMonitor;
+
+    /// <summary>
+    /// Whether a tile's menu offers to hide it on this monitor: while the tiles are chosen for each monitor, or, with
+    /// more than one taskbar, to start choosing them. With one, that would be unpinning it by another name.
+    /// </summary>
+    private bool OffersHideHere => ChoosesHere || (KnowsMonitor && _host.BarCount > 1);
+
+    /// <summary>
+    /// Changes which tiles show on this monitor; the others close up or make room. Chosen while every monitor shows them
+    /// all, it switches on choosing them for each monitor, this one starting from every tile, as it showed them.
+    /// </summary>
     private void ShowHere(Action change) => Rearrange(() =>
     {
+        _host.SetStartPinsPerMonitor(true, startFromAllOn: _device);
         change();
         ApplyShown();
     });
 
     /// <summary>
-    /// Which tiles show on this monitor: all of them, and then each tile, ticked when it shows. Ticking or unticking one
-    /// makes it only the ticked ones.
+    /// The pinned apps on this monitor, from the menu between the pins: whether they are chosen for each monitor, all of
+    /// them, and then each tile, ticked when it shows, and the settings page. Ticking or unticking one makes it only the
+    /// ticked ones, and switches choosing them for each monitor on if it was off.
     /// </summary>
-    private List<MenuEntry> ShownHereEntries()
+    private List<MenuEntry> PinnedHereEntries()
     {
+        bool each = Settings.Current.StartMenu.PinsPerMonitor;
         bool all = _host.StartPinsShownOn(_device) == null;
         var entries = new List<MenuEntry>
         {
+            new("Choose them for each monitor", () => Rearrange(() =>
+            {
+                _host.SetStartPinsPerMonitor(!each);
+                ApplyShown();
+            }), Checked: each),
+            new(null, null),
             new("All of them", () => ShowHere(() => _host.ShowAllStartTilesOn(_device)), Checked: all),
         };
         var tiles = _host.Pins.Start.ToList();
@@ -137,6 +158,8 @@ public partial class StartMenuView : UserControl
             entries.Add(new MenuEntry(tile is PinFolder ? tile.Name + " (folder)" : tile.Name,
                 () => ShowHere(() => _host.ShowStartTileOn(_device, tile, !here)), Checked: here));
         }
+        entries.Add(new MenuEntry(null, null));
+        entries.Add(new MenuEntry("More in Settings…", () => { _close(); _host.ShowSettings(SettingsPage.StartMenu); }));
         return entries;
     }
 
@@ -560,7 +583,7 @@ public partial class StartMenuView : UserControl
         if (folder != null) entries.Add(new("Take out of folder", () => Rearrange(() => pins.MoveOutOfFolder(pin))));
         entries.Add(new("Sort A to Z", list.Count > 1 ? () => Rearrange(() => pins.SortStart(folder)) : null));
         // In a folder, an app goes with the folder.
-        if (folder == null && ChoosesHere)
+        if (folder == null && OffersHideHere)
         {
             entries.Add(new("Hide on this monitor", () => ShowHere(() => _host.ShowStartTileOn(_device, pin, false))));
         }
@@ -583,7 +606,7 @@ public partial class StartMenuView : UserControl
             new(null, null),
             new("Ungroup apps", () => Rearrange(() => pins.Ungroup(folder))),
         };
-        if (ChoosesHere)
+        if (OffersHideHere)
         {
             entries.Add(new("Hide on this monitor", () => ShowHere(() => _host.ShowStartTileOn(_device, folder, false))));
         }
@@ -631,7 +654,7 @@ public partial class StartMenuView : UserControl
         {
             new("Sort A to Z", list.Count > 1 ? () => Rearrange(() => pins.SortStart(null)) : null),
         };
-        if (ChoosesHere) entries.Add(new("Shown on this monitor", null, Children: ShownHereEntries()));
+        if (KnowsMonitor) entries.Add(new("Pinned apps on this monitor", null, Children: PinnedHereEntries()));
         return entries;
     }
 

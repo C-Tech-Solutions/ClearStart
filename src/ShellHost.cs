@@ -1529,6 +1529,25 @@ internal sealed class ShellHost : IDisposable
         Log.Info($"Start menu on {TaskbarSettings.MonitorKey(device)}: every pinned app");
     }
 
+    /// <summary>
+    /// Switches choosing the start menu's tiles for each monitor on or off from the menu, as the settings page does; the
+    /// settings window reads it again when it next comes forward. Each monitor gets back what was chosen for it before.
+    /// <paramref name="startFromAllOn"/>, a monitor a tile was just chosen on while every monitor showed them all, starts
+    /// from every tile instead, as it showed them.
+    /// </summary>
+    public void SetStartPinsPerMonitor(bool on, string? startFromAllOn = null)
+    {
+        var start = Settings.Current.StartMenu;
+        if (start.PinsPerMonitor == on) return;
+        start.PinsPerMonitor = on;
+        if (on && !string.IsNullOrEmpty(startFromAllOn) && Settings.Current.Taskbar.ForMonitor(startFromAllOn) is { } monitor)
+        {
+            monitor.StartPins = null;
+        }
+        SaveSettings();
+        Log.Info($"Start menu: pinned apps chosen for each monitor {(on ? "on" : "off")}, from the menu");
+    }
+
     /// <summary>An app pinned in the start menu on a monitor shows there, whichever tiles were chosen for it before.</summary>
     public void ShowNewStartPinOn(string? device, PinnedItem? pin)
     {
