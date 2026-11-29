@@ -1713,6 +1713,8 @@ internal sealed class ShellHost : IDisposable
     {
         Settings.Current.Taskbar.OpenOnClickedMonitor = on;
         SaveSettings();
+        // Off from now: apps opened in the last half minute are not watched for any more either.
+        if (!on) _launchWatch.Stop();
         Log.Info("Apps open on the monitor they are clicked on: " + (on ? "yes" : "no"));
     }
 
