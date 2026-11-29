@@ -498,8 +498,7 @@ internal sealed partial class SettingsView : UserControl
                         VerticalAlignment = VerticalAlignment.Center,
                     });
 
-                    string tip = tile is PinFolder folder ? $"{folder.Name}: a folder of {folder.Items.Count}" : tile.Name;
-                    var chip = new CheckBox { Style = StyleOf("ChoiceChip"), Content = words, ToolTip = tip };
+                    var chip = new CheckBox { Style = StyleOf("ChoiceChip"), Content = words };
                     var shown = tile;
                     chip.Click += (_, _) =>
                     {
@@ -512,7 +511,12 @@ internal sealed partial class SettingsView : UserControl
             }
 
             var here = _host.StartPinsShownOn(device);
-            foreach (var (tile, _, chip) in made) chip.IsChecked = PinStore.Shows(tile, here);
+            foreach (var (tile, _, chip) in made)
+            {
+                chip.IsChecked = PinStore.Shows(tile, here);
+                // Here, not as the chip is made: a folder's apps change without the chips being made again.
+                chip.ToolTip = tile is PinFolder folder ? $"{folder.Name}: a folder of {folder.Items.Count}" : tile.Name;
+            }
             none.Visibility = made.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             foot.Visibility = made.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             int count = made.Count(chip => chip.Chip.IsChecked == true);
