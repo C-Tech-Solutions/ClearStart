@@ -149,6 +149,21 @@ internal static partial class SelfTest
                 errors.Add("Start pins per monitor: the second tile shown should be able to move to the front");
             }
 
+            // Tiles from before they had spots, 1 hidden here: the first drop puts them where they are shown here, so it
+            // lands where it is aimed. 0 dropped where 2 is shown pushes 2 down; laid out with 1, it would land on 1's
+            // spot and leave 2 in the first row. Then the spots are put back.
+            var keptPins = Settings.Parse(Settings.Write(Settings.Current)).StartMenu;
+            settings.TilePlaces = null;
+            foreach (var entry in settings.PinFolders ?? []) entry.Place = null;
+            pins.ReloadStart();
+            menu.ShowOn(here);
+            menu.DropAt(Pin(0), new TileSpot(2, 0));
+            Expect("tiles from before, 0 dropped where 2 is shown", "0 [3 4] 2");
+            (settings.Pinned, settings.PinFolders, settings.TilePlaces) = (keptPins.Pinned, keptPins.PinFolders, keptPins.TilePlaces);
+            pins.ReloadStart();
+            menu.ShowOn(here);
+            Expect("tiles from before, spots put back", "0 2 [3 4]");
+
             // A folder goes whole, from the menu between the pins.
             Entry(PinnedHere(), "Tools (folder)").Action!();
             Expect("the folder unticked", "0 2");

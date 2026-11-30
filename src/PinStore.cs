@@ -589,8 +589,9 @@ internal sealed class PinStore
     private IEnumerable<IStartTile> Placed() => _start.Where(tile => tile.Spot != null);
 
     /// <summary>
-    /// Gives each of the tiles a spot. Tiles from before they had spots get the ones they are shown at, going in order;
-    /// a tile without one among placed tiles gets the first free spot after the last of them.
+    /// Gives each of the tiles a spot. Tiles from before they had spots get the ones they are shown at, going in order:
+    /// those shown on the monitor the menu was last on, so nothing there moves, then the ones hidden there after them.
+    /// A tile without one among placed tiles gets the first free spot after the last of them.
     /// </summary>
     private void EnsurePlaced()
     {
@@ -598,9 +599,9 @@ internal sealed class PinStore
         if (tiles.All(tile => tile.Spot != null)) return;
         if (tiles.All(tile => tile.Spot == null))
         {
-            var places = TileGrid.Place(tiles.Select(tile => tile.Size).ToList(), Math.Max(2, Columns));
-            for (int i = 0; i < tiles.Count; i++) tiles[i].Spot = TileGrid.ShownSpot(places[i]);
-            return;
+            var shown = tiles.Where(tile => tile.ShownInMenu).ToList();
+            var places = TileGrid.Place(shown.Select(tile => tile.Size).ToList(), Math.Max(2, Columns));
+            for (int i = 0; i < shown.Count; i++) shown[i].Spot = TileGrid.ShownSpot(places[i]);
         }
         foreach (var tile in tiles.Where(tile => tile.Spot == null)) tile.Spot = FreeSpot(tile.Size, AfterLast());
     }
