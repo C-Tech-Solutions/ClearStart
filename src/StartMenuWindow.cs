@@ -21,6 +21,12 @@ internal sealed class StartMenuWindow : Window
     private bool _retriedFocus;
     private bool _closing;
 
+    /// <summary>The monitor the menu last opened on.</summary>
+    private IntPtr _monitor;
+
+    /// <summary>True while the menu is waiting to fit its pins again.</summary>
+    private bool _refitting;
+
     public StartMenuWindow(ShellHost host)
     {
         _host = host;
@@ -39,6 +45,7 @@ internal sealed class StartMenuWindow : Window
 
         _view = new StartMenuView(host, HideMenu);
         Content = _view;
+        _view.FitChanged += Refit;
 
         Deactivated += (_, _) => OnLostFocus();
         IsVisibleChanged += (_, _) => _host.SetStartMenuVisible(IsVisible);
@@ -149,10 +156,12 @@ internal sealed class StartMenuWindow : Window
         _handle = new WindowInteropHelper(this).EnsureHandle();
         _shownAt = DateTime.UtcNow;
         _retriedFocus = false;
+        _monitor = monitor;
 
-        Place(monitor);
+        // The tiles for this monitor first, so the menu is sized for them.
         _view.ShowOn(_host.MonitorName(monitor));
         _view.Reset();
+        Place(monitor);
         Show();
         // Again now that it is visible: moving to a monitor with a different scale can resize the window.
         Place(monitor);
@@ -177,9 +186,32 @@ internal sealed class StartMenuWindow : Window
     }
 
     /// <summary>
+    /// While the menu is open, fits it to its pins again once they have changed, unless a folder is open. Waits for
+    /// the change to be laid out, and fits once for any number of changes made together.
+    /// </summary>
+    private void Refit()
+    {
+        if (_refitting) return;
+        _refitting = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            _refitting = false;
+            try
+            {
+                if (!_closing && IsVisible && !_view.HoldsHeight) Place(_monitor);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Could not fit the start menu to its pins", ex);
+            }
+        }));
+    }
+
+    /// <summary>
     /// Sizes the menu for the monitor's scale and puts it against the taskbar, whichever edge that is on,
     /// and near the Start button: at the bar's corner or far end if the button is there, otherwise in the
-    /// middle (or at the start of a bar whose buttons are not centred).
+    /// middle (or at the start of a bar whose buttons are not centred). It is as wide as the settings say, and as
+    /// tall as they say at most: no taller than its pins and places need (see <see cref="StartMenuView.FittedHeight"/>).
     /// </summary>
     private void Place(IntPtr monitor)
     {
@@ -191,6 +223,8 @@ internal sealed class StartMenuWindow : Window
         int width = Math.Min((int)Math.Round(settings.StartMenu.Width * scale), work.Width - 2 * margin);
         int height = Math.Min((int)Math.Round(settings.StartMenu.Height * scale), work.Height - 2 * margin);
         if (width <= 0 || height <= 0) return;
+        // Rounded up, so the last row of tiles is never cut short by part of a pixel.
+        height = Math.Min(height, (int)Math.Ceiling(_view.FittedHeight(width / scale, height / scale) * scale));
 
         var edge = _host.BarEdgeOn(monitor);
         var button = settings.Taskbar.StartButtonFor(_host.DeviceOf(monitor));
@@ -225,5 +259,7 @@ internal sealed class StartMenuWindow : Window
         }
 
         Native.SetWindowPos(_handle, Native.HWND_TOPMOST, x, y, width, height, Native.SWP_NOACTIVATE);
+        // Fitting laid the menu out at its full height; lay it out again at the size it took.
+        InvalidateMeasure();
     }
 }

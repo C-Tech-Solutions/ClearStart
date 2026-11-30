@@ -76,6 +76,8 @@ public partial class StartMenuView : UserControl
         SizeChanged += (_, e) => { if (e.WidthChanged) SizeParts(settings, e.NewSize.Width); };
         ArrangePlaces(settings);
         ScalePins(settings.PinScale);
+        // The pins took more or less room: the menu fits them again (see FittedHeight).
+        PinCard.SizeChanged += (_, e) => { if (e.HeightChanged) FitChanged?.Invoke(); };
 
         CollectionChangedEventManager.AddHandler(host.Pins.Start, Pins_Changed);
         // A pin moved into a folder that was not shown here brings the folder with it, once the move is done.
@@ -108,6 +110,40 @@ public partial class StartMenuView : UserControl
         }
         UpdatePinHint();
     }
+
+    /// <summary>The shortest the menu gets, however few its pins: the list of apps keeps room for a search's results.</summary>
+    internal const double ShortestHeight = 420;
+
+    /// <summary>What the menu needs to fit may have changed: its pins, a folder closing, or its places.</summary>
+    internal event Action? FitChanged;
+
+    /// <summary>While a folder is open the menu keeps its height; closing the folder fits the menu to its pins again.</summary>
+    internal bool HoldsHeight => _openFolder != null;
+
+    /// <summary>
+    /// How tall the menu needs to be at this width, at most <paramref name="height"/>: tall enough for its pinned tiles
+    /// with no room left under them, and for its places without scrolling, but never shorter than
+    /// <see cref="ShortestHeight"/>. More tiles, bigger ones or a bigger tile scale need more. Lays the menu out at
+    /// that size to see, so the caller lays it out again at the height it takes.
+    /// </summary>
+    internal double FittedHeight(double width, double height)
+    {
+        var size = new Size(width, height);
+        Measure(size);
+        Arrange(new Rect(size));
+        var (pins, places) = RoomLeft();
+        return Math.Max(height - Math.Max(0, Math.Min(pins, places)), Math.Min(ShortestHeight, height));
+    }
+
+    /// <summary>
+    /// The room the pinned tiles and the places leave under them as laid out now, less than none where they scroll.
+    /// Places that are not shown need none.
+    /// </summary>
+    internal (double Pins, double Places) RoomLeft() => (
+        PinScroller.ActualHeight - PinCard.DesiredSize.Height,
+        PlaceScroller.Visibility == Visibility.Visible
+            ? PlaceScroller.ActualHeight - PlaceList.DesiredSize.Height
+            : double.PositiveInfinity);
 
     /// <summary>True when the menu knows which monitor it is on, so the tiles can be chosen for that monitor.</summary>
     private bool KnowsMonitor => !string.IsNullOrEmpty(_device);
@@ -729,6 +765,8 @@ public partial class StartMenuView : UserControl
         // Back at the pins, they are where they were left.
         PinScroller.ScrollToVerticalOffset(folder == null ? _pinsOffset : 0);
         UpdatePinHint();
+        // Back at the pins, which may have changed while the folder was open.
+        if (folder == null && from != null) FitChanged?.Invoke();
         if (before == null) return;
 
         UpdateLayout();
@@ -1129,6 +1167,7 @@ public partial class StartMenuView : UserControl
         PlaceList.ItemsSource = any ? settings.Places.ToList() : null;
         PlaceScroller.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         PlaceRule.Visibility = PlaceScroller.Visibility;
+        FitChanged?.Invoke();
     }
 
     private void Place_Click(object sender, RoutedEventArgs e)

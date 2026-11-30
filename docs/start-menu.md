@@ -23,6 +23,10 @@ It has four parts:
 | **Places** | A column with your name at the top, a list of places you choose, and the settings and power buttons at the bottom. |
 
 All apps, Pinned and Places sit side by side, in the order you choose: see [Layout](#layout).
+The menu is only as tall as its pinned tiles need, up to the height set in
+[Size and look](#size-and-look): with fewer tiles, or smaller ones, it is shorter. It stays tall
+enough for the places to show without scrolling, and never gets shorter than 420 px, so a search
+still shows a good few results.
 
 ## Using it
 
@@ -196,7 +200,7 @@ Also on the Start menu page:
 | Setting | What it does |
 | --- | --- |
 | Open with the Windows key | In live mode, the Windows key opens this menu |
-| Width, Height | The menu's size |
+| Width, Height | The menu's width, and the tallest it gets. With fewer pinned tiles it is shorter |
 | Pinned tile scale | How big the pinned tiles are drawn, 70% to 150%. Each tile's own size is on its right-click menu |
 | Start menu transparency | 100% is fully see-through, 0% a solid color |
 | Behind the start menu | Clear, blurred or frosted |

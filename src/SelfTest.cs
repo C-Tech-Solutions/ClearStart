@@ -1404,6 +1404,14 @@ internal static partial class SelfTest
                     {
                         errors.Add("Start pins per monitor: " + ex);
                     }
+                    try
+                    {
+                        report["menuFit"] = await CheckMenuFitsPinsAsync(host, directory, errors);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add("Menu fit: " + ex);
+                    }
                 }
                 finally
                 {

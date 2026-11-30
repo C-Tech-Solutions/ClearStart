@@ -548,7 +548,8 @@ internal sealed partial class SettingsView : UserControl
         page.Children.Add(Row("Width", null,
             SliderWith(640, 1800, 20, () => StartMenu.Width, value => StartMenu.Width = (int)value,
                 value => $"{value:0} px", SettingsChange.StartMenu)));
-        page.Children.Add(Row("Height", null,
+        page.Children.Add(Row("Height",
+            "The tallest the menu gets. With fewer pinned tiles it is shorter, as tall as they and the places need",
             SliderWith(420, 1400, 20, () => StartMenu.Height, value => StartMenu.Height = (int)value,
                 value => $"{value:0} px", SettingsChange.StartMenu)));
         page.Children.Add(Row("Pinned tile scale",
