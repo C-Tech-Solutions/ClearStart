@@ -124,7 +124,7 @@ public partial class StartMenuView : UserControl
     /// How tall the menu needs to be at this width, at most <paramref name="height"/>: tall enough for its pinned tiles
     /// with no room left under them, and for its places without scrolling, but never shorter than
     /// <see cref="ShortestHeight"/>. More tiles, bigger ones or a bigger tile scale need more. Lays the menu out at
-    /// that size to see, so the caller lays it out again at the height it takes.
+    /// <paramref name="height"/> to see, then has its parent lay it out again where and as big as it really is.
     /// </summary>
     internal double FittedHeight(double width, double height)
     {
@@ -132,6 +132,8 @@ public partial class StartMenuView : UserControl
         Measure(size);
         Arrange(new Rect(size));
         var (pins, places) = RoomLeft();
+        // Otherwise the menu could stay at the corner and size it was tried at, when nothing else changes.
+        (VisualTreeHelper.GetParent(this) as UIElement)?.InvalidateMeasure();
         return Math.Max(height - Math.Max(0, Math.Min(pins, places)), Math.Min(ShortestHeight, height));
     }
 

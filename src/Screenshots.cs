@@ -130,6 +130,14 @@ internal static partial class SelfTest
                 }
             }
 
+            // The menu as tall as it opens: no taller than its pins and places need (see StartMenuWindow.Place).
+            // On a stage of its own, the stage shrinks with it.
+            void Fit(StartMenuView menu, Stage? stage = null)
+            {
+                menu.Height = menu.FittedHeight(menu.Width, menu.Height);
+                stage?.Resize(menu.Width + 40, menu.Height + 40);
+            }
+
             // A whole desktop: a bar on one edge and, if asked, the start menu open where it really opens
             // (against the bar, 12 from it, centred along it: see StartMenuWindow.Place).
             async Task Desktop(string name, AppBarEdge edge, double thickness, bool menuOpen, string query = "")
@@ -158,6 +166,7 @@ internal static partial class SelfTest
                 try
                 {
                     await Task.Delay(2500);
+                    if (menu != null) Fit(menu);
                     if (menu != null && query.Length > 0)
                     {
                         menu.SetQuery(query);
@@ -255,6 +264,7 @@ internal static partial class SelfTest
                 try
                 {
                     await Task.Delay(2500);
+                    Fit(menu, stage);
                     stage.Save(File("start-menu.png"));
                 }
                 finally
@@ -276,6 +286,7 @@ internal static partial class SelfTest
                 try
                 {
                     await Task.Delay(2500);
+                    Fit(menu, stage);
                     stage.Save(File("start-menu-rearranged.png"));
                 }
                 finally
@@ -301,6 +312,8 @@ internal static partial class SelfTest
                 try
                 {
                     await Task.Delay(2500);
+                    // Fitted once, with the folder shut: an open folder keeps the menu's height.
+                    Fit(menu, stage);
                     stage.Save(File("start-menu-folder.png"));
                     menu.ShowFolder(host.Pins.Start.OfType<PinFolder>().FirstOrDefault());
                     await Task.Delay(1000);
@@ -337,6 +350,7 @@ internal static partial class SelfTest
                 try
                 {
                     await Task.Delay(2500);
+                    Fit(menu, stage);
                     stage.Save(File("start-menu-tile-sizes.png"));
                 }
                 finally

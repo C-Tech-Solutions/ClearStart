@@ -67,6 +67,12 @@ internal static partial class SelfTest
                     {
                         errors.Add($"Menu fit ({what}): {Math.Min(pins, placesLeft):0.#} left under both the tiles and the places");
                     }
+                    // Fitting tries the menu at its full height in the corner; it must end up back in the middle of its stage.
+                    var at = System.Windows.Media.VisualTreeHelper.GetOffset(view);
+                    if (Math.Abs(at.X - 20) > 0.5 || Math.Abs(at.Y - (full + 40 - height) / 2) > 0.5)
+                    {
+                        errors.Add($"Menu fit ({what}): laid out at {at.X:0.#},{at.Y:0.#}, not in the middle of its stage");
+                    }
                     if (picture != null) stage.Save(Path.Combine(directory, picture));
                     return (height, pins);
                 }

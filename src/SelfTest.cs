@@ -1904,6 +1904,9 @@ internal static partial class SelfTest
             encoder.Save(stream);
         }
 
+        /// <summary>Makes the backdrop another size; the window follows it.</summary>
+        public void Resize(double width, double height) => (_root.Width, _root.Height) = (width, height);
+
         public void Close() => _window.Close();
     }
 

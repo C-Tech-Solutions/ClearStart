@@ -259,7 +259,5 @@ internal sealed class StartMenuWindow : Window
         }
 
         Native.SetWindowPos(_handle, Native.HWND_TOPMOST, x, y, width, height, Native.SWP_NOACTIVATE);
-        // Fitting laid the menu out at its full height; lay it out again at the size it took.
-        InvalidateMeasure();
     }
 }
