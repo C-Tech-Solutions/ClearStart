@@ -558,6 +558,8 @@ internal sealed class PinStore
             EnsurePlaced();
             int across = Math.Max((Extent().X + 1) / 2,
                 sorted.Select(tile => (TileSpot.Footprint(tile.Size).Across + 1) / 2).DefaultIfEmpty(1).Max());
+            // The tiles shown on the monitor the menu is on go first, so those hidden there leave no gaps between them.
+            sorted = sorted.Where(tile => tile.ShownInMenu).Concat(sorted.Where(tile => !tile.ShownInMenu)).ToList();
             var spots = TileGrid.Place(sorted.Select(tile => tile.Size).ToList(), across).Select(TileGrid.ShownSpot).ToList();
             if (sorted.Select((tile, i) => tile.Spot == spots[i]).All(same => same)) return;
             for (int i = 0; i < sorted.Count; i++) sorted[i].Spot = spots[i];

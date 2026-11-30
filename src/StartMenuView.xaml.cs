@@ -83,7 +83,7 @@ public partial class StartMenuView : UserControl
 
         CollectionChangedEventManager.AddHandler(host.Pins.Start, Pins_Changed);
         // A pin moved into a folder that was not shown here brings the folder with it, once the move is done.
-        host.Pins.StartChanged += ApplyShown;
+        host.Pins.StartChanged += StartPinsChanged;
         _nothingPinned = PinHint.Text;
         ApplyShown();
     }
@@ -111,6 +111,16 @@ public partial class StartMenuView : UserControl
             }
         }
         UpdatePinHint();
+    }
+
+    /// <summary>
+    /// The pins changed: the tiles chosen here show again, and the menu fits again, as an app put in a folder can need
+    /// more room across for the folder without its tile changing size.
+    /// </summary>
+    private void StartPinsChanged()
+    {
+        ApplyShown();
+        FitChanged?.Invoke();
     }
 
     /// <summary>The shortest the menu gets, however few its pins: the list of apps keeps room for a search's results.</summary>
@@ -289,7 +299,7 @@ public partial class StartMenuView : UserControl
     {
         EndMotion();
         CollectionChangedEventManager.RemoveHandler(_host.Pins.Start, Pins_Changed);
-        _host.Pins.StartChanged -= ApplyShown;
+        _host.Pins.StartChanged -= StartPinsChanged;
         ((INotifyCollectionChanged)_apps).CollectionChanged -= Apps_Changed;
         AppList.ItemsSource = null;
         PinList.ItemsSource = null;
