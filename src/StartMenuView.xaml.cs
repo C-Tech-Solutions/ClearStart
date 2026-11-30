@@ -37,6 +37,8 @@ public partial class StartMenuView : UserControl
     private PinFolder? _openFolder;
     private Point _pressedAt;
     private IStartTile? _pressedTile;
+    /// <summary>Where on its tile the tile being dragged was taken hold of; null for an app from the list.</summary>
+    private Point? _grab;
     /// <summary>While dragging: a tile, or the pin path of an app from the list that is not pinned yet.</summary>
     private object? _dragging;
 
@@ -139,6 +141,8 @@ public partial class StartMenuView : UserControl
         _fittedIn = width;
         SizeParts(Settings.Current.StartMenu, width);
         LayOut(width);
+        // How many go across at most, which a tile moved or made bigger stays within.
+        if (PinGrid is { } whole) _host.Pins.Columns = whole.Columns;
         double across = width;
         if (PinGrid is { UsedColumns: > 0 } grid && grid.Columns > grid.UsedColumns)
         {
@@ -256,6 +260,12 @@ public partial class StartMenuView : UserControl
     /// <summary>Where a tile is among those shown, counting from 0; -1 when it is not shown.</summary>
     private static int ShownIndex(IList list, IStartTile tile) =>
         list.Cast<IStartTile>().Where(other => other.ShownInMenu).ToList().IndexOf(tile);
+
+    /// <summary>True for a tile shown first: first in its folder, or at the top left of the pins.</summary>
+    private bool ShownFirst(IStartTile tile, PinFolder? folder) => folder != null
+        ? ShownIndex(folder.Items, tile) == 0
+        : PinList.ItemContainerGenerator.ContainerFromItem(tile) is UIElement cell && PinGrid is { } grid
+            && grid.PlaceOf(cell) is { IsEmpty: false } place && TileGrid.ShownSpot(place) == default;
 
     /// <summary>Back to the unfiltered list, ready for the next time the menu opens.</summary>
     internal void Reset()
@@ -525,6 +535,7 @@ public partial class StartMenuView : UserControl
     {
         _pressedApp = (sender as FrameworkElement)?.DataContext;
         _pressedAt = e.GetPosition(this);
+        _grab = null;
     }
 
     /// <summary>An app dragged from the list: dropped on the pins, it is pinned there. One pinned already moves.</summary>
@@ -663,7 +674,6 @@ public partial class StartMenuView : UserControl
         var pins = _host.Pins;
         var folder = pins.FolderOf(pin);
         IList list = folder == null ? pins.Start : folder.Items;
-        int at = ShownIndex(list, pin);
 
         var folders = pins.Start.OfType<PinFolder>().Where(other => !ReferenceEquals(other, folder))
             .Select(other => new MenuEntry(other.Name, () => Rearrange(() => pins.MoveStart(pin, other, -1))))
@@ -678,7 +688,11 @@ public partial class StartMenuView : UserControl
         {
             new(null, null),
             SizeMenu(pin),
-            new("Move to front", at > 0 ? () => Rearrange(() => pins.MoveStart(pin, folder, 0)) : null),
+            new("Move to front", ShownFirst(pin, folder) ? null : () => Rearrange(() =>
+            {
+                if (folder != null) pins.MoveStart(pin, folder, 0);
+                else pins.MoveToFront(pin);
+            })),
             new("Move to folder", null, Children: folders),
         };
         if (folder != null) entries.Add(new("Take out of folder", () => Rearrange(() => pins.MoveOutOfFolder(pin))));
@@ -695,14 +709,13 @@ public partial class StartMenuView : UserControl
     {
         var pins = _host.Pins;
         if (!pins.Start.Contains(folder)) return;
-        int at = ShownIndex(pins.Start, folder);
         var entries = new List<MenuEntry>
         {
             new("Open", () => OpenFolder(folder, animate: true)),
             new("Rename", () => RenameFolder(folder)),
             new(null, null),
             SizeMenu(folder),
-            new("Move to front", at > 0 ? () => Rearrange(() => pins.MoveStart(folder, null, 0)) : null),
+            new("Move to front", ShownFirst(folder, null) ? null : () => Rearrange(() => pins.MoveToFront(folder))),
             new("Sort its apps A to Z", folder.Items.Count > 1 ? () => pins.SortStart(folder) : null),
             new(null, null),
             new("Ungroup apps", () => Rearrange(() => pins.Ungroup(folder))),
@@ -857,6 +870,8 @@ public partial class StartMenuView : UserControl
     {
         _pressedTile = (sender as FrameworkElement)?.DataContext as IStartTile;
         _pressedAt = e.GetPosition(this);
+        // So it lands as it is held, not with its corner under the pointer.
+        _grab = PinList.ContainerFromElement((DependencyObject)sender) is UIElement cell ? e.GetPosition(cell) : null;
     }
 
     private void Tile_Move(object sender, MouseEventArgs e)
@@ -900,20 +915,24 @@ public partial class StartMenuView : UserControl
         {
             _dragging = null;
             HideDropMarks();
+            NoSpares();
             if (_dropped) Restore(source);
             else ReturnGhost(source);
         }
     }
 
     /// <summary>
-    /// Where a drop would go: before or after a tile (<paramref name="Index"/>, counting the tiles as they are now), or
-    /// onto one (<paramref name="Onto"/>), into a folder or to make a folder of the two. <paramref name="Moves"/> is false
-    /// for a tile dropped where it already is.
+    /// Where a drop would go: at a spot on the grid (<paramref name="Spot"/>, on the whole grid, shown tiles or not),
+    /// before or after an app in an open folder (<paramref name="Index"/>, counting its apps as they are now), or onto a
+    /// tile (<paramref name="Onto"/>), into a folder or to make a folder of the two. <paramref name="Moves"/> is false for
+    /// a tile dropped where it already is.
     /// </summary>
-    private readonly record struct PinDrop(int Index, IStartTile? Onto, Rect Mark, bool Moves);
+    private readonly record struct PinDrop(int Index, IStartTile? Onto, Rect Mark, bool Moves, TileSpot? Spot = null);
 
     private PinDrop DropPlace(object dragged, Point at)
     {
+        if (_openFolder == null && PinGrid is { } grid) return GridDrop(grid, dragged, at);
+
         var items = PinList.Items;
         var cells = new List<(int Index, IStartTile Tile, Rect Bounds)>();
         for (int i = 0; i < items.Count; i++)
@@ -962,6 +981,74 @@ public partial class StartMenuView : UserControl
         }
     }
 
+    /// <summary>
+    /// Where a drop on the pins would go with no folder open: onto the middle of a tile it can join; anywhere else, at
+    /// the spot under the dragged tile as it is held, its corner at the nearest place (the nearest half of one for a
+    /// small tile). No further right than the pins go, with the spare column while there is one, and no further down than
+    /// just under them. The tiles in the way move down when it lands (see <see cref="PinStore.PlaceAt"/>).
+    /// </summary>
+    private PinDrop GridDrop(TileGrid grid, object dragged, Point at)
+    {
+        for (int i = 0; i < PinList.Items.Count; i++)
+        {
+            if (PinList.Items[i] is not IStartTile tile || !CanDropOnto(dragged, tile)
+                || PinList.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement { IsVisible: true } cell)
+            {
+                continue;
+            }
+            var bounds = cell.TransformToVisual(DropLayer).TransformBounds(new Rect(cell.RenderSize));
+            double across = (at.X - bounds.Left) / bounds.Width, down = (at.Y - bounds.Top) / bounds.Height;
+            if (across is >= 0.25 and <= 0.75 && down is >= 0.2 and <= 0.8) return new PinDrop(-1, tile, bounds, true);
+        }
+
+        var size = dragged is IStartTile held ? held.Size : TileSize.Medium;
+        var (wide, high) = TileSpot.Footprint(size);
+        int step = size == TileSize.Small ? 1 : 2;
+        var point = DropLayer.TranslatePoint(at, grid);
+        // An app from the list is held by its middle.
+        var grab = _grab ?? new Point(wide * TileGrid.HalfWidth / 2, high * TileGrid.HalfHeight / 2);
+        int x = step * (int)Math.Round((point.X - grab.X) / (TileGrid.HalfWidth * step));
+        int y = step * (int)Math.Round((point.Y - grab.Y) / (TileGrid.HalfHeight * step));
+        int columns = Math.Max(grid.Columns, grid.UsedColumns);
+        int rows = grid.UsedRows - (grid.SpareRow ? 1 : 0);
+        var spot = new TileSpot(Math.Clamp(x, 0, Math.Max(0, columns * 2 - wide)), Math.Clamp(y, 0, Math.Max(0, rows * 2)));
+
+        // A tile shown here, dropped at the spot it is shown at, stays.
+        bool moves = !(dragged is IStartTile && PinList.ItemContainerGenerator.ContainerFromItem(dragged) is UIElement own
+            && grid.PlaceOf(own) is { IsEmpty: false } ownPlace && TileGrid.ShownSpot(ownPlace) == spot);
+        var slot = new Rect(spot.X * TileGrid.HalfWidth, spot.Y * TileGrid.HalfHeight,
+            wide * TileGrid.HalfWidth, high * TileGrid.HalfHeight);
+        var mark = Rect.Inflate(grid.TransformToVisual(DropLayer).TransformBounds(slot), -3, -3);
+        return new PinDrop(-1, null, mark, moves, grid.WholeSpot(spot));
+    }
+
+    /// <summary>
+    /// While a tile is dragged near the right of the pins, the grid takes one more column of places to drop it in, as
+    /// long as the menu has room for one; near or below their bottom, one more row. Once there, each stays while the
+    /// pointer is over it or near, as the menu grows round it. Returns true when either came or went.
+    /// </summary>
+    private bool OfferSpares(DragEventArgs e)
+    {
+        if (_openFolder != null || PinGrid is not { } grid) return false;
+        var at = e.GetPosition(grid);
+        int columns = grid.UsedColumns - (grid.SpareColumn ? 1 : 0);
+        int rows = grid.UsedRows - (grid.SpareRow ? 1 : 0);
+        bool column = columns > 0 && columns < _host.Pins.Columns
+            && at.X > columns * TileGrid.CellWidth - TileGrid.CellWidth / (grid.SpareColumn ? 2 : 4);
+        bool row = rows > 0 && at.Y > rows * TileGrid.CellHeight - TileGrid.CellHeight / (grid.SpareRow ? 2 : 4);
+        if (column == grid.SpareColumn && row == grid.SpareRow) return false;
+        grid.SpareColumn = column;
+        grid.SpareRow = row;
+        return true;
+    }
+
+    private void NoSpares()
+    {
+        if (PinGrid is not { } grid) return;
+        grid.SpareColumn = false;
+        grid.SpareRow = false;
+    }
+
     /// <summary>A folder takes any pin not in it already; two pins make a folder, but not inside a folder.</summary>
     private bool CanDropOnto(object dragged, IStartTile target)
     {
@@ -992,6 +1079,7 @@ public partial class StartMenuView : UserControl
         if (at.Y < edge) PinScroller.ScrollToVerticalOffset(PinScroller.VerticalOffset - 12);
         else if (at.Y > PinsArea.ActualHeight - edge) PinScroller.ScrollToVerticalOffset(PinScroller.VerticalOffset + 12);
 
+        if (OfferSpares(e)) UpdateLayout();
         ShowDropMark(DropPlace(dragged, e.GetPosition(DropLayer)));
     }
 
@@ -1001,6 +1089,7 @@ public partial class StartMenuView : UserControl
         var at = e.GetPosition(PinsArea);
         if (new Rect(PinsArea.RenderSize).Contains(at)) return;
         HideDropMarks();
+        NoSpares();
     }
 
     private void Pins_Drop(object sender, DragEventArgs e)
@@ -1031,7 +1120,7 @@ public partial class StartMenuView : UserControl
                     if (pinned != null) pins.Group(pinned, onto);
                     break;
                 default:
-                    pinned = pins.PinToStart(path, folder, drop.Index);
+                    pinned = drop.Spot is { } spot ? pins.PinToStart(path, spot) : pins.PinToStart(path, folder, drop.Index);
                     break;
             }
             // Pinned here, so it shows here, whichever tiles were chosen for this monitor.
@@ -1049,7 +1138,8 @@ public partial class StartMenuView : UserControl
                 pins.Group(pin, onto);
                 break;
             default:
-                pins.MoveStart(tile, folder, drop.Index);
+                if (drop.Spot is { } spot) pins.PlaceAt(tile, spot);
+                else if (folder != null) pins.MoveStart(tile, folder, drop.Index);
                 break;
         }
         // An app pinned already but not shown on this monitor, dragged in from the list, shows here now.
@@ -1068,19 +1158,21 @@ public partial class StartMenuView : UserControl
             return;
         }
         HoverOnto(drop.Onto);
-        var shown = drop.Onto != null ? DropTarget : DropLine;
-        var hidden = drop.Onto != null ? DropLine : DropTarget;
+        var shown = drop.Onto != null ? DropTarget : drop.Spot != null ? DropSlot : DropLine;
         var mark = drop.Onto != null ? Rect.Inflate(drop.Mark, -2, -2) : drop.Mark;
         Canvas.SetLeft(shown, mark.Left);
         Canvas.SetTop(shown, mark.Top);
         shown.Width = Math.Max(0, mark.Width);
         shown.Height = Math.Max(0, mark.Height);
-        shown.Visibility = Visibility.Visible;
-        hidden.Visibility = Visibility.Collapsed;
+        foreach (var other in new[] { DropSlot, DropLine, DropTarget })
+        {
+            other.Visibility = other == shown ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
 
     private void HideDropMarks()
     {
+        DropSlot.Visibility = Visibility.Collapsed;
         DropLine.Visibility = Visibility.Collapsed;
         DropTarget.Visibility = Visibility.Collapsed;
         HoverOnto(null);
@@ -1340,8 +1432,43 @@ public partial class StartMenuView : UserControl
         var bounds = cell.TransformToVisual(DropLayer).TransformBounds(new Rect(cell.RenderSize));
         var at = new Point(bounds.Left + bounds.Width * across, bounds.Top + bounds.Height / 2);
         if (lift && TileOf(dragged) is { } source) LiftGhost(source, dragged, DropLayer.TranslatePoint(at, MotionLayer));
+        _grab = null;
         var drop = DropPlace(dragged, at);
         Settle(dragged, () => Place(dragged, drop, _openFolder));
+    }
+
+    /// <summary>
+    /// Drops a tile, or an app's pin path, on the pins as a drag would, held near its top left corner, with that corner
+    /// at <paramref name="spot"/> on the grid as it is shown.
+    /// </summary>
+    internal void DropAt(object dragged, TileSpot spot, bool lift = false)
+    {
+        UpdateLayout();
+        if (PinGrid is not { } grid) return;
+        const double held = 8;
+        var at = grid.TranslatePoint(new Point(spot.X * TileGrid.HalfWidth + held, spot.Y * TileGrid.HalfHeight + held), DropLayer);
+        if (lift && TileOf(dragged) is { } source) LiftGhost(source, dragged, DropLayer.TranslatePoint(at, MotionLayer));
+        _grab = new Point(held, held);
+        var drop = DropPlace(dragged, at);
+        _grab = null;
+        Settle(dragged, () => Place(dragged, drop, _openFolder));
+    }
+
+    /// <summary>Where each tile is shown on the grid; null for one that is not shown.</summary>
+    internal List<TileSpot?> ShownSpots()
+    {
+        UpdateLayout();
+        return PinList.Items.Cast<object>()
+            .Select(item => PinList.ItemContainerGenerator.ContainerFromItem(item) is UIElement cell && PinGrid is { } grid
+                && grid.PlaceOf(cell) is { IsEmpty: false } place ? TileGrid.ShownSpot(place) : (TileSpot?)null)
+            .ToList();
+    }
+
+    /// <summary>How many medium tiles' places across and down the shown tiles take, as laid out now.</summary>
+    internal (int Columns, int Rows) UsedPlaces()
+    {
+        UpdateLayout();
+        return PinGrid is { } grid ? (grid.UsedColumns, grid.UsedRows) : (0, 0);
     }
 
     internal bool Floating => Ghost.Visibility == Visibility.Visible;

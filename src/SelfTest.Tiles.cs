@@ -52,8 +52,13 @@ internal static partial class SelfTest
         settings.Pinned = paths.ToList();
         settings.PinFolders = null;
         settings.TileSizes = null;
+        settings.TilePlaces = null;
         pins.ReloadStart();
 
+        // A tile by its app's place in the list above, and where it is among the tiles: the tiles go in the order they
+        // are read in, row by row, and a resized tile moves the ones in its way down.
+        PinnedItem Pin(int app) => pins.FindStart(paths[app]) ?? throw new InvalidOperationException($"app {app} is not pinned");
+        int At(int app) => start.IndexOf(Pin(app));
         string Sizes() => string.Join(" ", start.Select(tile => tile is PinFolder folder
             ? $"[{folder.Size}: {string.Join(" ", folder.Items.Select(pin => pin.Size))}]"
             : tile.Size.ToString()));
@@ -69,15 +74,17 @@ internal static partial class SelfTest
             settings.Pinned = read.StartMenu.Pinned;
             settings.PinFolders = read.StartMenu.PinFolders;
             settings.TileSizes = read.StartMenu.TileSizes;
+            settings.TilePlaces = read.StartMenu.TilePlaces;
             pins.ReloadStart();
         }
 
         Expect("pinned", "Medium Medium Medium Medium Medium Medium Medium Medium");
-        menu.Resize(start[0], L);
-        menu.Resize(start[1], W);
-        menu.Resize(start[2], S);
-        menu.Resize(start[3], S);
-        Expect("resized", "Large Wide Small Small Medium Medium Medium Medium");
+        // 0 made large pushes 1, 4 and 5 down; 1 made wide where it went; 2 and 3 made small where they are.
+        menu.Resize(Pin(0), L);
+        menu.Resize(Pin(1), W);
+        menu.Resize(Pin(2), S);
+        menu.Resize(Pin(3), S);
+        Expect("resized", "Large Small Small Medium Medium Medium Wide Medium");
         var listed = settings.TileSizes ?? new Dictionary<string, TileSize>();
         string written = string.Join(" ", paths.Select(path => listed.TryGetValue(path, out var size) ? size.ToString() : "-"));
         if (written != "Large Wide Small Small - - - -")
@@ -91,7 +98,7 @@ internal static partial class SelfTest
         int columns = menu.TileColumns();
         double two = columns >= 2 ? 2 : 1;
         steps.Add($"drawn, {columns} across: " + Shown(places));
-        var medium = places[4];
+        var medium = places[At(4)];
         void ExpectDrawn(int tile, double across, double down)
         {
             var place = places[tile];
@@ -101,10 +108,10 @@ internal static partial class SelfTest
                     + $" against a medium tile's {medium.Width:0}x{medium.Height:0}");
             }
         }
-        ExpectDrawn(0, two, two);
-        ExpectDrawn(1, two, 1);
-        ExpectDrawn(2, 0.5, 0.5);
-        ExpectDrawn(3, 0.5, 0.5);
+        ExpectDrawn(At(0), two, two);
+        ExpectDrawn(At(1), two, 1);
+        ExpectDrawn(At(2), 0.5, 0.5);
+        ExpectDrawn(At(3), 0.5, 0.5);
         for (int i = 0; i < places.Count; i++)
         {
             for (int j = i + 1; j < places.Count; j++)
@@ -116,7 +123,7 @@ internal static partial class SelfTest
         ExpectNamesInside(menu, "drawn");
 
         // The right-click menu ticks the size the tile is.
-        var sizeMenu = menu.TileMenu((PinnedItem)start[1]).FirstOrDefault(entry => entry.Header == "Size");
+        var sizeMenu = menu.TileMenu(Pin(1)).FirstOrDefault(entry => entry.Header == "Size");
         string ticked = string.Join(" ", sizeMenu?.Children?.Where(entry => entry.Checked).Select(entry => entry.Header) ?? []);
         if (sizeMenu?.Children is not { Count: 4 } || ticked != "Wide")
         {
@@ -124,16 +131,16 @@ internal static partial class SelfTest
         }
 
         ReadBack();
-        Expect("read back from the file", "Large Wide Small Small Medium Medium Medium Medium");
+        Expect("read back from the file", "Large Small Small Medium Medium Medium Wide Medium");
 
-        // A folder made on a tile takes its size; a folder's own size is kept with it.
-        menu.Resize(start[4], W);
-        menu.DropOnTile(start[5], 4, 0.5);
-        Expect("dropped on a wide tile", "Large Wide Small Small [Wide: Wide Medium] Medium Medium");
-        menu.Resize(start[4], L);
+        // A folder made on a tile takes its size and its spot; a folder's own size is kept with it.
+        menu.Resize(Pin(4), W);
+        menu.DropOnTile(Pin(5), At(4), 0.5);
+        Expect("dropped on a wide tile", "Large Small Small Medium Medium [Wide: Wide Medium] Wide");
+        menu.Resize(start.OfType<PinFolder>().First(), L);
         if (settings.PinFolders is not [{ Size: L }]) errors.Add("Tile sizes: the settings do not keep the folder's size");
         ReadBack();
-        Expect("the folder read back", "Large Wide Small Small [Large: Wide Medium] Medium Medium");
+        Expect("the folder read back", "Large Small Small Medium Medium [Large: Wide Medium] Wide");
 
         await Task.Delay(1500);
         stage.Save(Path.Combine(directory, "startmenu-tile-sizes.png"));
@@ -143,6 +150,7 @@ internal static partial class SelfTest
         settings.Pinned = paths.ToList();
         settings.PinFolders = null;
         settings.TileSizes = new Dictionary<string, TileSize>(StringComparer.OrdinalIgnoreCase) { [paths[0]] = W, [paths[1]] = L };
+        settings.TilePlaces = null;
         pins.ReloadStart();
         int scaleBefore = settings.PinScale;
         settings.PinScale = 150;

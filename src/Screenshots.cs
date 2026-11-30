@@ -70,6 +70,8 @@ internal static partial class SelfTest
 
             Settings.Current.Taskbar.Pinned = PathsOf(StandInTaskbarPins);
             Settings.Current.StartMenu.Pinned = PathsOf(StandInStartPins);
+            // In order, row by row: the places of this PC's own tiles mean nothing for the stand-ins.
+            Settings.Current.StartMenu.TilePlaces = null;
             host.Pins.Reload();
 
             var trayItems = PathsOf(new[] { "Windows Security", "Phone Link", "Quick Assist" })

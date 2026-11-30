@@ -38,6 +38,7 @@ internal static partial class SelfTest
             settings.Pinned = paths.Take(5).ToList();
             settings.PinFolders = new List<PinFolderEntry> { new() { Name = "Tools", Items = new List<string> { paths[3], paths[4] } } };
             settings.TileSizes = null;
+            settings.TilePlaces = null;
             pins.ReloadStart();
 
             // The tiles as numbers, each the app's place in the list above; a folder as [its apps].
@@ -50,8 +51,8 @@ internal static partial class SelfTest
                 ? string.Join(" ", list.Select(path => paths.IndexOf(path)))
                 : "all";
 
-            // What the menu shows, and what it draws: the same tiles, closed up, so the first one shown is where the
-            // first tile is with nothing hidden.
+            // What the menu shows, and what it draws: the same tiles, closed up, so the tiles shown start where the
+            // first tile is with nothing hidden: no column or row is left empty for the hidden ones.
             var first = menu.TilePlaces()[0];
             void Expect(string what, string shown)
             {
@@ -61,10 +62,12 @@ internal static partial class SelfTest
                 steps.Add($"{what}: {now}; chosen here: {Chosen(here)}");
                 if (now != shown) errors.Add($"Start pins per monitor ({what}): the menu shows {now}, not {shown}");
                 if (drawn != now) errors.Add($"Start pins per monitor ({what}): the menu draws {drawn}, not {now}");
-                var firstShown = places.FirstOrDefault(place => !place.IsEmpty);
-                if (shown.Length > 0 && (Math.Abs(firstShown.X - first.X) > 0.5 || Math.Abs(firstShown.Y - first.Y) > 0.5))
+                var drawnAt = places.Where(place => !place.IsEmpty).ToList();
+                double left = drawnAt.Select(place => place.X).DefaultIfEmpty(first.X).Min();
+                double top = drawnAt.Select(place => place.Y).DefaultIfEmpty(first.Y).Min();
+                if (shown.Length > 0 && (Math.Abs(left - first.X) > 0.5 || Math.Abs(top - first.Y) > 0.5))
                 {
-                    errors.Add($"Start pins per monitor ({what}): the first tile shown is at {firstShown.X:0},{firstShown.Y:0}, " +
+                    errors.Add($"Start pins per monitor ({what}): the tiles shown start at {left:0},{top:0}, " +
                         $"not where the first tile goes ({first.X:0},{first.Y:0}); the hidden ones should take no room");
                 }
             }
@@ -161,18 +164,19 @@ internal static partial class SelfTest
             Expect("0 unpinned", "[3 4] 2");
             ExpectChosen("0 unpinned", here, "3 4 2");
 
-            // Pinned in this monitor's menu, an app shows here, whatever was chosen. 1, hidden, stays first.
-            menu.DropOnTile(paths[0], start.IndexOf(Folder()), 0.1);
-            Expect("0 dragged in from the list, before the folder", "0 [3 4] 2");
-            ExpectChosen("0 dragged in", here, "0 3 4 2");
-            menu.DropOnTile(paths[5], start.Count - 1, 0.9);
-            Expect("5 dragged in after the last", "0 [3 4] 2 5");
-            ExpectChosen("5 dragged in", here, "0 3 4 2 5");
-            // An app pinned already but hidden here, dragged in from the list (which drags its pin), shows here, even
-            // dropped next to where it is.
-            menu.DropOnTile(Pin(1), start.IndexOf(Pin(0)), 0.1);
-            Expect("1, pinned but hidden, dragged in from the list", "1 0 [3 4] 2 5");
-            ExpectChosen("1 dragged in", here, "1 0 3 4 2 5");
+            // Pinned in this monitor's menu, an app shows here, whatever was chosen, where it is dropped: on the grid
+            // as it is shown here, without the column that only 1, hidden, is in. 1 stays first.
+            menu.DropAt(paths[0], new TileSpot(2, 2));
+            Expect("0 dragged in from the list, to the empty place under the folder", "[3 4] 2 0");
+            ExpectChosen("0 dragged in", here, "3 4 2 0");
+            menu.DropAt(paths[5], new TileSpot(2, 4));
+            Expect("5 dragged in under the last row", "[3 4] 2 0 5");
+            ExpectChosen("5 dragged in", here, "3 4 2 0 5");
+            // An app pinned already but hidden here, dragged in from the list (which drags its pin), shows here, where it
+            // is dropped; the column it leaves closes up.
+            menu.DropAt(Pin(1), new TileSpot(0, 0));
+            Expect("1, pinned but hidden, dragged in from the list to the top left", "1 [3 4] 2 0 5");
+            ExpectChosen("1 dragged in", here, "1 3 4 2 0 5");
 
             // Every one switched off: the hint says why the menu is empty.
             foreach (var tile in start.ToList()) host.ShowStartTileOn(here, tile, false);
@@ -206,13 +210,13 @@ internal static partial class SelfTest
 
             // All of them again, from the menu; switched off, every monitor shows them all and keeps its choice.
             Entry(PinnedHere(), "All of them").Action!();
-            Expect("all of them again", "1 0 [3 4] 2 5");
+            Expect("all of them again", "1 [3 4] 2 0 5");
             ExpectChosen("all of them again", here, "all");
             host.ShowStartTileOn(here, Pin(5), false);
             settings.PinsPerMonitor = false;
             menu.ShowOn(here);
-            Expect("switched off", "1 0 [3 4] 2 5");
-            ExpectChosen("switched off", here, "1 0 3 4 2");
+            Expect("switched off", "1 [3 4] 2 0 5");
+            ExpectChosen("switched off", here, "1 3 4 2 0");
 
             // Chosen by hand in the file, one app of a folder brings the folder; it stays when that app is unpinned.
             settings.PinsPerMonitor = true;

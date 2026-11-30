@@ -1376,8 +1376,9 @@ internal static partial class SelfTest
 
                 // The pinned tiles and folders, in memory; the pins are read back as they were after.
                 var pinsBefore = (Pinned: menuSettings.Pinned?.ToList(), Folders: menuSettings.PinFolders?
-                    .Select(folder => new PinFolderEntry { Name = folder.Name, Items = folder.Items.ToList(), Size = folder.Size })
-                    .ToList(), Sizes: menuSettings.TileSizes?.ToDictionary(StringComparer.OrdinalIgnoreCase));
+                    .Select(folder => new PinFolderEntry { Name = folder.Name, Items = folder.Items.ToList(), Size = folder.Size, Place = folder.Place })
+                    .ToList(), Sizes: menuSettings.TileSizes?.ToDictionary(StringComparer.OrdinalIgnoreCase),
+                    Places: menuSettings.TilePlaces?.ToDictionary(StringComparer.OrdinalIgnoreCase));
                 try
                 {
                     try
@@ -1418,6 +1419,7 @@ internal static partial class SelfTest
                     menuSettings.Pinned = pinsBefore.Pinned;
                     menuSettings.PinFolders = pinsBefore.Folders;
                     menuSettings.TileSizes = pinsBefore.Sizes;
+                    menuSettings.TilePlaces = pinsBefore.Places;
                     host.Pins.ReloadStart();
                 }
 

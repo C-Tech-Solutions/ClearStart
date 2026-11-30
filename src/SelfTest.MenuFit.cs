@@ -37,14 +37,19 @@ internal static partial class SelfTest
             (settings.AppsWidth, settings.PlacesWidth, settings.SearchBox) = (appsWidth, placesWidth, SearchBoxPlace.Top);
             (settings.Places, settings.PlacesRowHeight, settings.PinsPerMonitor) = (StartMenuSettings.DefaultPlaces(), 36, false);
 
-            // folder: how many of the pins, from the first, are in one folder.
-            void Pin(int count, Dictionary<string, TileSize>? sizes = null, int folder = 0)
+            // folder: how many of the pins, from the first, are in one folder; spots: where the first ones sit, in
+            // places across and down.
+            void Pin(int count, Dictionary<string, TileSize>? sizes = null, int folder = 0, params (double Column, double Row)[] spots)
             {
                 settings.Pinned = paths.Take(count).ToList();
                 settings.PinFolders = folder > 0
                     ? new List<PinFolderEntry> { new() { Name = "Tools", Items = paths.Take(folder).ToList() } }
                     : null;
                 settings.TileSizes = sizes;
+                settings.TilePlaces = spots.Length > 0
+                    ? spots.Select((spot, i) => (Path: paths[i], Place: new TilePlace { Column = spot.Column, Row = spot.Row }))
+                        .ToDictionary(pair => pair.Path, pair => (TilePlace?)pair.Place, StringComparer.OrdinalIgnoreCase)
+                    : null;
                 host.Pins.ReloadStart();
             }
 
@@ -53,10 +58,11 @@ internal static partial class SelfTest
             // across: how many medium tiles should then fit across the pins (0 with none pinned); wide: how wide the menu
             // should then be.
             async Task<Size> FitAsync(string what, int count, int across, double wide, int scale = 100, bool places = false,
-                Dictionary<string, TileSize>? sizes = null, string? picture = null, int folder = 0)
+                Dictionary<string, TileSize>? sizes = null, string? picture = null, int folder = 0,
+                (double Column, double Row)[]? spots = null)
             {
                 (settings.PinScale, settings.ShowPlaces) = (scale, places);
-                Pin(count, sizes, folder);
+                Pin(count, sizes, folder, spots ?? []);
                 var view = new StartMenuView(host, () => { }) { Width = width, Height = full };
                 var stage = new Stage(view, width + 40, full + 40);
                 try
@@ -140,6 +146,17 @@ internal static partial class SelfTest
             await FitAsync("a folder of 3 apps, alone", 3, 3, width - 100, folder: 3);
             await FitAsync("a folder of 6 apps, alone", 6, 4, width, folder: 6);
 
+            // Put where they are wanted: tiles in one column make a menu one tile wide, small ones too, and a column a
+            // file left empty closes up.
+            await FitAsync("3 medium tiles in a column", 3, 1, width - 300, picture: "startmenu-fit-column.png",
+                spots: [(0, 0), (0, 1), (0, 2)]);
+            await FitAsync("3 small tiles in a column", 3, 1, width - 300,
+                sizes: new(StringComparer.OrdinalIgnoreCase) { [paths[0]] = TileSize.Small, [paths[1]] = TileSize.Small, [paths[2]] = TileSize.Small },
+                spots: [(0, 0), (0, 0.5), (0, 1)]);
+            await FitAsync("2 medium tiles with an empty column between them", 2, 2, width - 200, spots: [(0, 0), (2, 0)]);
+            await FitAsync("a large tile with a medium one under it", 2, 2, width - 200,
+                sizes: FirstIs(TileSize.Large), spots: [(0, 0), (0, 2)]);
+
             if (Math.Abs(none.Height - shortest) > 0.5 || Math.Abs(two.Height - shortest) > 0.5 || Math.Abs(eight.Height - shortest) > 0.5)
             {
                 errors.Add($"Menu fit: with nothing, one row or two rows pinned the menu should be {shortest:0} tall, "
@@ -208,8 +225,9 @@ internal static partial class SelfTest
                 await AfterAsync("the only tile made wide in an open menu", () => host.Pins.Resize(host.Pins.Start[0], TileSize.Wide),
                     width - 200);
                 Pin(2);
+                // The one on the right: made wide where it is, it pushes nothing down.
                 await AfterAsync("a tile made wide beside another in an open menu",
-                    () => host.Pins.Resize(host.Pins.Start[0], TileSize.Wide), width - 100);
+                    () => host.Pins.Resize(host.Pins.Start[1], TileSize.Wide), width - 100);
                 await AfterAsync("17 tiles pinned in the open menu", () => Pin(17), width, five.Height);
             }
             finally

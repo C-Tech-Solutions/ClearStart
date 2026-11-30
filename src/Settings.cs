@@ -512,6 +512,20 @@ public sealed class PinFolderEntry
 
     /// <summary>The size of the folder's own tile.</summary>
     public TileSize Size { get; set; }
+
+    /// <summary>Where the folder's tile sits among the tiles (see <see cref="StartMenuSettings.TilePlaces"/>).</summary>
+    public TilePlace? Place { get; set; }
+}
+
+/// <summary>
+/// Where a tile sits among the start menu's pinned tiles: how many medium tiles' places across from the left and down
+/// from the top. A small tile can sit half a place in.
+/// </summary>
+public sealed class TilePlace
+{
+    public double Column { get; set; }
+
+    public double Row { get; set; }
 }
 
 public sealed class PlaceEntry
@@ -598,6 +612,12 @@ public sealed class StartMenuSettings
 
     /// <summary>The size of each pinned app that is not medium, by its entry in <see cref="Pinned"/>. null = all medium.</summary>
     public Dictionary<string, TileSize>? TileSizes { get; set; }
+
+    /// <summary>
+    /// Where each pinned app that is not in a folder sits among the tiles, by its entry in <see cref="Pinned"/>. null =
+    /// none put anywhere yet: the tiles go in order, row by row, until the first change gives each the place it is shown at.
+    /// </summary>
+    public Dictionary<string, TilePlace?>? TilePlaces { get; set; }
 
     /// <summary>How big the pinned tiles are drawn, in percent of their usual size. 70 to 150.</summary>
     public int PinScale { get; set; } = 100;

@@ -314,6 +314,8 @@
                                     <ItemsControl.ItemContainerStyle>
                                         <Style TargetType="ContentPresenter">
                                             <Setter Property="local:TileGrid.Size" Value="{Binding Size}"/>
+                                            <!-- Where it sits on the grid; none for an app in a folder. -->
+                                            <Setter Property="local:TileGrid.Spot" Value="{Binding Spot}"/>
                                             <!-- A tile not chosen for this monitor takes no room: see ApplyShown. -->
                                             <Setter Property="Visibility" Value="{Binding ShownInMenu, Converter={StaticResource ShownToVisibility}}"/>
                                         </Style>
@@ -323,9 +325,11 @@
                         </ScrollViewer>
                         <TextBlock x:Name="PinHint" Opacity="0.6" Margin="8,4" TextWrapping="Wrap" IsHitTestVisible="False"
                                    Text="Nothing pinned yet. Drag an app here, or right-click it and choose “Pin to Start”."/>
-                        <!-- While something is dragged over the pins: a line where it would go, or a frame round the
-                             tile it would join. -->
+                        <!-- While something is dragged over the pins: the place on the grid it would land in, a line
+                             where it would go among a folder's apps, or a frame round the tile it would join. -->
                         <Canvas x:Name="DropLayer" IsHitTestVisible="False" ClipToBounds="True">
+                            <Border x:Name="DropSlot" CornerRadius="4" Opacity="0.18"
+                                    Background="{DynamicResource ForegroundBrush}" Visibility="Collapsed"/>
                             <Border x:Name="DropLine" Width="3" CornerRadius="1.5" Opacity="0.85"
                                     Background="{DynamicResource ForegroundBrush}" Visibility="Collapsed"/>
                             <Border x:Name="DropTarget" BorderThickness="2" CornerRadius="6" Opacity="0.85"

@@ -18,6 +18,12 @@ internal interface IStartTile
     /// <see cref="PinStore.Shows"/>. The apps in a folder show with it.
     /// </summary>
     bool ShownInMenu { get; set; }
+
+    /// <summary>
+    /// Where it sits among the start menu's tiles. Null for a pin in a folder, and for the tiles from before they had
+    /// spots, which go in order until the first change gives each the spot it is shown at.
+    /// </summary>
+    TileSpot? Spot { get; set; }
 }
 
 internal sealed class PinnedItem : IStartTile, INotifyPropertyChanged
@@ -51,6 +57,19 @@ internal sealed class PinnedItem : IStartTile, INotifyPropertyChanged
             if (_shownInMenu == value) return;
             _shownInMenu = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShownInMenu)));
+        }
+    }
+
+    private TileSpot? _spot;
+
+    public TileSpot? Spot
+    {
+        get => _spot;
+        set
+        {
+            if (_spot == value) return;
+            _spot = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Spot)));
         }
     }
 
@@ -189,6 +208,19 @@ internal sealed class PinFolder : IStartTile, INotifyPropertyChanged
         }
     }
 
+    private TileSpot? _spot;
+
+    public TileSpot? Spot
+    {
+        get => _spot;
+        set
+        {
+            if (_spot == value) return;
+            _spot = value;
+            Changed(nameof(Spot));
+        }
+    }
+
     /// <summary>The first four, drawn small on the folder's tile.</summary>
     public IReadOnlyList<PinnedItem> Preview => Items.Take(4).ToList();
 
@@ -295,8 +327,9 @@ internal sealed class PinStore
     public void PinToStart(string path) => PinToStart(path, null, -1);
 
     /// <summary>
-    /// Pins an app to Start, at a place among the tiles or in a folder (-1: at the end). Returns the pin, or null if it
-    /// could not be loaded. An app pinned already stays where it is.
+    /// Pins an app to Start: into a folder, at a place among its apps (-1: at the end), or (folder null) among the tiles,
+    /// in the first free spot after the last of them. Returns the pin, or null if it could not be loaded. An app pinned
+    /// already stays where it is.
     /// </summary>
     public PinnedItem? PinToStart(string path, PinFolder? folder, int index)
     {
@@ -305,8 +338,34 @@ internal sealed class PinStore
         var pin = Create(path, taskbar: false);
         if (pin == null) return null;
         if (folder != null && !Start.Contains(folder)) folder = null;
-        Insert(ListOf(folder), pin, index);
+        if (folder != null)
+        {
+            Insert(folder.Items, pin, index);
+        }
+        else
+        {
+            EnsurePlaced();
+            var after = AfterLast();
+            _start.Add(pin);
+            pin.Spot = FreeSpot(pin.Size, after);
+        }
         PersistStart();
+        return pin;
+    }
+
+    /// <summary>
+    /// Pins an app to Start at a spot among the tiles, the tiles in its way moving down. Returns the pin, or null if it
+    /// could not be loaded. An app pinned already stays where it is.
+    /// </summary>
+    public PinnedItem? PinToStart(string path, TileSpot at)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        if (FindStart(path) is { } pinned) return pinned;
+        var pin = Create(path, taskbar: false);
+        if (pin == null) return null;
+        EnsurePlaced();
+        _start.Add(pin);
+        Put(pin, at);
         return pin;
     }
 
@@ -315,6 +374,7 @@ internal sealed class PinStore
         if (FindStart(path) is not { } pin) return;
         TakeOut(pin);
         pin.Item.Dispose();
+        CloseUp();
         PersistStart();
     }
 
@@ -327,15 +387,15 @@ internal sealed class PinStore
     public PinFolder? FolderOf(PinnedItem pin) => Start.OfType<PinFolder>().FirstOrDefault(folder => folder.Items.Contains(pin));
 
     /// <summary>
-    /// Moves a tile to a place among the tiles (folder null) or in a folder. The place counts the tiles as they are
-    /// before the move, the way a drop shows it. A folder does not go in a folder; one left empty goes.
+    /// Moves a pin into a folder, or within one, to a place among its apps (-1: at the end). The place counts the apps
+    /// as they are before the move, the way a drop shows it. A folder does not go in a folder; one left empty goes.
     /// </summary>
-    public void MoveStart(IStartTile tile, PinFolder? folder, int index)
+    public void MoveStart(IStartTile tile, PinFolder folder, int index)
     {
-        if (folder != null && (tile is PinFolder || !Start.Contains(folder))) return;
+        if (tile is PinFolder || !Start.Contains(folder)) return;
         var from = ListContaining(tile);
         if (from == null) return;
-        var to = ListOf(folder);
+        var to = folder.Items;
         int at = from.IndexOf(tile);
 
         if (ReferenceEquals(from, to))
@@ -348,56 +408,106 @@ internal sealed class PinStore
         }
         else
         {
-            // Placed first and the old folder emptied after, so the place counts the tiles as the drop saw them.
+            // Placed first and the old folder emptied after, so the place counts the apps as the drop saw them.
             from.RemoveAt(at);
             Insert(to, tile, index);
             RemoveIfEmpty(from);
+            tile.Spot = null;
+            CloseUp();
         }
         PersistStart();
     }
+
+    /// <summary>
+    /// Puts a tile at a spot among the tiles, out of its folder if it is in one. The tiles in its way move down to make
+    /// room for it, and the columns and rows of places left empty close up.
+    /// </summary>
+    public void PlaceAt(IStartTile tile, TileSpot at)
+    {
+        var from = ListContaining(tile);
+        if (from == null) return;
+        EnsurePlaced();
+        if (!ReferenceEquals(from, _start))
+        {
+            from.Remove(tile);
+            RemoveIfEmpty(from);
+            _start.Add(tile);
+        }
+        Put(tile, at);
+    }
+
+    /// <summary>To the top left of the tiles, the others making way.</summary>
+    public void MoveToFront(IStartTile tile) => PlaceAt(tile, default);
 
     /// <summary>One pin dropped on another: a new folder holding both, where the one dropped on was.</summary>
     public PinFolder? Group(PinnedItem pin, PinnedItem onto)
     {
         if (ReferenceEquals(pin, onto) || !Start.Contains(onto) || ListContaining(pin) == null) return null;
+        EnsurePlaced();
         TakeOut(pin);
-        // As big as the tile it takes the place of, so the tiles round it stay where they are.
-        var folder = new PinFolder(PinFolder.DefaultName, Array.Empty<PinnedItem>()) { Size = onto.Size };
+        // As big as the tile it takes the place of, and in its spot, so the tiles round it stay where they are.
+        var folder = new PinFolder(PinFolder.DefaultName, Array.Empty<PinnedItem>()) { Size = onto.Size, Spot = onto.Spot };
         int at = _start.IndexOf(onto);
         // Taken out and put in, not replaced: a replaced tile keeps its look, the pin's, for a moment.
         _start.RemoveAt(at);
+        (onto.Spot, pin.Spot) = (null, null);
         folder.Items.Add(onto);
         folder.Items.Add(pin);
         _start.Insert(at, folder);
+        CloseUp();
         PersistStart();
         return folder;
     }
 
-    /// <summary>A new folder holding just this pin, where the pin was.</summary>
+    /// <summary>A new folder holding just this pin: where the pin was, or after the folder it was in.</summary>
     public PinFolder? NewFolder(PinnedItem pin)
     {
         if (ListContaining(pin) == null) return null;
+        EnsurePlaced();
         var old = FolderOf(pin);
         int at = old == null ? _start.IndexOf(pin) : _start.IndexOf(old) + 1;
+        var spot = old == null ? pin.Spot : old.Spot;
         TakeOut(pin);
         if (old != null && !_start.Contains(old)) at--;
         var folder = new PinFolder(PinFolder.DefaultName, new[] { pin }) { Size = old == null ? pin.Size : TileSize.Medium };
         _start.Insert(Math.Clamp(at, 0, _start.Count), folder);
+        folder.Spot = old == null ? spot : FreeSpot(folder.Size, spot ?? default);
+        pin.Spot = null;
+        CloseUp();
         PersistStart();
         return folder;
     }
 
-    /// <summary>Out of its folder, to just after the folder.</summary>
+    /// <summary>Out of its folder, to the first free spot after the folder.</summary>
     public void MoveOutOfFolder(PinnedItem pin)
     {
-        if (FolderOf(pin) is { } folder) MoveStart(pin, null, _start.IndexOf(folder) + 1);
+        if (FolderOf(pin) is not { } folder) return;
+        EnsurePlaced();
+        var near = folder.Spot ?? default;
+        folder.Items.Remove(pin);
+        RemoveIfEmpty(folder.Items);
+        _start.Add(pin);
+        pin.Spot = FreeSpot(pin.Size, near);
+        CloseUp();
+        PersistStart();
     }
 
-    /// <summary>Makes a tile, in a folder or not, or a folder's own tile, another size.</summary>
+    /// <summary>
+    /// Makes a tile, in a folder or not, or a folder's own tile, another size. Among the tiles it keeps its spot, as far
+    /// as it fits in the menu, and the tiles in its way move down.
+    /// </summary>
     public void Resize(IStartTile tile, TileSize size)
     {
         if (tile.Size == size || ListContaining(tile) == null) return;
+        bool among = _start.Contains(tile);
+        if (among) EnsurePlaced();
         tile.Size = size;
+        if (among)
+        {
+            tile.Spot = Fit(tile.Spot ?? default, size);
+            MakeWay(tile);
+            CloseUp();
+        }
         PersistStart();
     }
 
@@ -408,23 +518,53 @@ internal sealed class PinStore
         if (folder.Name != old && _start.Contains(folder)) PersistStart();
     }
 
-    /// <summary>The folder goes, and its pins take its place.</summary>
+    /// <summary>The folder goes: its first pin takes its spot, and the others the free spots after it.</summary>
     public void Ungroup(PinFolder folder)
     {
         int at = _start.IndexOf(folder);
         if (at < 0) return;
+        EnsurePlaced();
+        var near = folder.Spot ?? default;
         var pins = folder.Items.ToList();
         folder.Items.Clear();
         _start.RemoveAt(at);
-        foreach (var pin in pins) _start.Insert(at++, pin);
+        for (int i = 0; i < pins.Count; i++)
+        {
+            _start.Insert(at + i, pins[i]);
+            if (i == 0)
+            {
+                pins[i].Spot = Fit(near, pins[i].Size);
+                MakeWay(pins[i]);
+            }
+            else
+            {
+                pins[i].Spot = FreeSpot(pins[i].Size, near);
+            }
+        }
+        CloseUp();
         PersistStart();
     }
 
-    /// <summary>Puts the tiles in a folder (null: the start menu's own) in order of name, folders among them.</summary>
+    /// <summary>
+    /// Puts the apps in a folder in order of name; or (folder null) the start menu's own tiles, folders among them, row
+    /// by row, as many places across as they take now.
+    /// </summary>
     public void SortStart(PinFolder? folder)
     {
         var list = ListOf(folder);
         var sorted = list.Cast<IStartTile>().OrderBy(tile => tile.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (folder == null)
+        {
+            EnsurePlaced();
+            int across = Math.Max((Extent().X + 1) / 2,
+                sorted.Select(tile => (TileSpot.Footprint(tile.Size).Across + 1) / 2).DefaultIfEmpty(1).Max());
+            var spots = TileGrid.Place(sorted.Select(tile => tile.Size).ToList(), across).Select(TileGrid.ShownSpot).ToList();
+            if (sorted.Select((tile, i) => tile.Spot == spots[i]).All(same => same)) return;
+            for (int i = 0; i < sorted.Count; i++) sorted[i].Spot = spots[i];
+            CloseUp();
+            PersistStart();
+            return;
+        }
         if (sorted.SequenceEqual(list.Cast<IStartTile>())) return;
         for (int i = 0; i < sorted.Count; i++)
         {
@@ -437,6 +577,158 @@ internal sealed class PinStore
         }
         PersistStart();
     }
+
+    // ------------------------------------------------------------------ the tiles' spots
+
+    /// <summary>
+    /// How many medium tiles fit across the start menu at its widest, as the menu last found: tiles are put no further
+    /// right than that.
+    /// </summary>
+    internal int Columns { get; set; } = 4;
+
+    private IEnumerable<IStartTile> Placed() => _start.Where(tile => tile.Spot != null);
+
+    /// <summary>
+    /// Gives each of the tiles a spot. Tiles from before they had spots get the ones they are shown at, going in order;
+    /// a tile without one among placed tiles gets the first free spot after the last of them.
+    /// </summary>
+    private void EnsurePlaced()
+    {
+        var tiles = _start.ToList();
+        if (tiles.All(tile => tile.Spot != null)) return;
+        if (tiles.All(tile => tile.Spot == null))
+        {
+            var places = TileGrid.Place(tiles.Select(tile => tile.Size).ToList(), Math.Max(2, Columns));
+            for (int i = 0; i < tiles.Count; i++) tiles[i].Spot = TileGrid.ShownSpot(places[i]);
+            return;
+        }
+        foreach (var tile in tiles.Where(tile => tile.Spot == null)) tile.Spot = FreeSpot(tile.Size, AfterLast());
+    }
+
+    /// <summary>Puts a tile among the tiles at a spot, the others making way, and keeps the change.</summary>
+    private void Put(IStartTile tile, TileSpot at)
+    {
+        tile.Spot = Fit(at, tile.Size);
+        MakeWay(tile);
+        CloseUp();
+        PersistStart();
+    }
+
+    /// <summary>
+    /// A spot a tile of this size can be put at: at a whole place if it is not small, and no further right than the menu
+    /// goes.
+    /// </summary>
+    private TileSpot Fit(TileSpot spot, TileSize size)
+    {
+        spot = spot.For(size);
+        int most = Math.Max(0, Columns * 2 - TileSpot.Footprint(size).Across);
+        return spot.X <= most ? spot : new TileSpot(most, spot.Y).For(size);
+    }
+
+    /// <summary>How far across and down the tiles reach, in halves of a place.</summary>
+    private TileSpot Extent()
+    {
+        int x = 0, y = 0;
+        foreach (var tile in Placed())
+        {
+            var (across, down) = TileSpot.Footprint(tile.Size);
+            x = Math.Max(x, tile.Spot!.Value.X + across);
+            y = Math.Max(y, tile.Spot!.Value.Y + down);
+        }
+        return new TileSpot(x, y);
+    }
+
+    /// <summary>The spot just after the last tile, row by row; the top left with none.</summary>
+    private TileSpot AfterLast()
+    {
+        var last = Placed().OrderBy(tile => tile.Spot!.Value.Y).ThenBy(tile => tile.Spot!.Value.X).LastOrDefault();
+        return last?.Spot is { } spot ? new TileSpot(spot.X + TileSpot.Footprint(last.Size).Across, spot.Y) : default;
+    }
+
+    /// <summary>
+    /// The first spot, row by row from <paramref name="from"/>, where a tile of this size covers no other: within as many
+    /// places across as the tiles take now, or as the tile needs, but no more than fit in the menu.
+    /// </summary>
+    private TileSpot FreeSpot(TileSize size, TileSpot from)
+    {
+        int across = TileSpot.Footprint(size).Across;
+        int step = size == TileSize.Small ? 1 : 2;
+        int wide = Math.Max(across, Math.Min(Columns * 2, (Extent().X + 1) / 2 * 2));
+        var tiles = Placed().ToList();
+        int x = Math.Max(0, from.X);
+        for (int y = Math.Max(0, from.Y) / step * step; ; y += step, x = 0)
+        {
+            for (x = (x + step - 1) / step * step; x + across <= wide; x += step)
+            {
+                var spot = new TileSpot(x, y);
+                if (!tiles.Any(other => Overlap(spot, size, other))) return spot;
+            }
+        }
+    }
+
+    private static bool Overlap(TileSpot spot, TileSize size, IStartTile other)
+    {
+        if (other.Spot is not { } at) return false;
+        var (across, down) = TileSpot.Footprint(size);
+        var (otherAcross, otherDown) = TileSpot.Footprint(other.Size);
+        return spot.X < at.X + otherAcross && at.X < spot.X + across && spot.Y < at.Y + otherDown && at.Y < spot.Y + down;
+    }
+
+    /// <summary>
+    /// Moves each tile that covers another down below it, row by row from the top. <paramref name="keep"/> stays where it
+    /// is, and the others make way for it.
+    /// </summary>
+    private void MakeWay(IStartTile? keep)
+    {
+        var settled = new List<IStartTile>();
+        if (keep?.Spot != null) settled.Add(keep);
+        foreach (var tile in Placed().Where(tile => !ReferenceEquals(tile, keep))
+                     .OrderBy(tile => tile.Spot!.Value.Y).ThenBy(tile => tile.Spot!.Value.X).ToList())
+        {
+            while (settled.FirstOrDefault(other => Overlap(tile.Spot!.Value, tile.Size, other)) is { } under)
+            {
+                int below = under.Spot!.Value.Y + TileSpot.Footprint(under.Size).Down;
+                tile.Spot = new TileSpot(tile.Spot!.Value.X, tile.Size == TileSize.Small ? below : (below + 1) / 2 * 2);
+            }
+            settled.Add(tile);
+        }
+    }
+
+    /// <summary>Closes up the columns and rows of places that no tile is in, so the tiles take no more room than they fill.</summary>
+    private void CloseUp()
+    {
+        var tiles = Placed().ToList();
+        var (columns, rows) = TileSpot.PlacesOf(tiles.Select(tile => (tile.Spot!.Value, tile.Size)));
+        foreach (var tile in tiles)
+        {
+            var spot = tile.Spot!.Value;
+            tile.Spot = new TileSpot(Array.IndexOf(columns, spot.X / 2) * 2 + spot.X % 2,
+                Array.IndexOf(rows, spot.Y / 2) * 2 + spot.Y % 2);
+        }
+    }
+
+    /// <summary>Puts the tiles in the order they are read in, row by row, so the settings list them so.</summary>
+    private void InReadingOrder()
+    {
+        if (!Placed().Any()) return;
+        var order = _start.OrderBy(tile => tile.Spot?.Y ?? int.MaxValue).ThenBy(tile => tile.Spot?.X ?? int.MaxValue).ToList();
+        for (int i = 0; i < order.Count; i++)
+        {
+            int at = _start.IndexOf(order[i]);
+            if (at != i) _start.Move(at, i);
+        }
+    }
+
+    /// <summary>A spot kept in the settings, as a tile of this size can sit at it; null for none, or one that makes no sense.</summary>
+    private static TileSpot? SpotOf(TilePlace? place, TileSize size) =>
+        place is { Column: >= 0 and <= 1000, Row: >= 0 and <= 10000 }
+            ? new TileSpot((int)Math.Round(place.Column * 2), (int)Math.Round(place.Row * 2)).For(size)
+            : null;
+
+    private static TilePlace? PlaceOf(TileSpot? spot) =>
+        spot is { } at ? new TilePlace { Column = at.X / 2.0, Row = at.Y / 2.0 } : null;
+
+    // ------------------------------------------------------------------ the taskbar's pins
 
     public void PinToTaskbar(string path) => Add(Taskbar, path);
 
@@ -564,9 +856,14 @@ internal sealed class PinStore
         _start.Clear();
 
         var sizes = new Dictionary<string, TileSize>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, TilePlace?>? places = null;
         if (settings.Pinned != null)
         {
             foreach (var (path, size) in settings.TileSizes ?? new Dictionary<string, TileSize>()) sizes.TryAdd(path, size);
+            foreach (var (path, place) in settings.TilePlaces ?? new Dictionary<string, TilePlace?>())
+            {
+                (places ??= new Dictionary<string, TilePlace?>(StringComparer.OrdinalIgnoreCase)).TryAdd(path, place);
+            }
         }
         PinnedItem? Pin(string path)
         {
@@ -587,12 +884,29 @@ internal sealed class PinStore
                     .Select(Pin)
                     .OfType<PinnedItem>()
                     .ToList();
-                if (items.Count > 0) _start.Add(new PinFolder(entry.Name, items) { Size = entry.Size });
+                if (items.Count > 0)
+                {
+                    _start.Add(new PinFolder(entry.Name, items) { Size = entry.Size, Spot = SpotOf(entry.Place, entry.Size) });
+                }
                 continue;
             }
 
             seen.Add(path);
-            if (Pin(path) is { } pin) _start.Add(pin);
+            if (Pin(path) is { } pin)
+            {
+                pin.Spot = SpotOf(places?.GetValueOrDefault(path), pin.Size);
+                _start.Add(pin);
+            }
+        }
+
+        // Tiles kept with spots: any on another, as a file edited by hand may have them, move down below it, any
+        // without one go after the last, and the rows and columns left empty close up.
+        if (Placed().Any())
+        {
+            MakeWay(null);
+            EnsurePlaced();
+            CloseUp();
+            InReadingOrder();
         }
     }
 
@@ -626,27 +940,31 @@ internal sealed class PinStore
 
     private void PersistStart()
     {
+        InReadingOrder();
         var paths = new List<string>();
         var folders = new List<PinFolderEntry>();
         var sizes = new Dictionary<string, TileSize>(StringComparer.OrdinalIgnoreCase);
+        var places = new Dictionary<string, TilePlace?>(StringComparer.OrdinalIgnoreCase);
         foreach (var tile in _start)
         {
             if (tile is PinFolder folder)
             {
                 var items = folder.Items.Select(pin => pin.Path).ToList();
                 paths.AddRange(items);
-                folders.Add(new PinFolderEntry { Name = folder.Name, Items = items, Size = folder.Size });
+                folders.Add(new PinFolderEntry { Name = folder.Name, Items = items, Size = folder.Size, Place = PlaceOf(folder.Spot) });
                 foreach (var pin in folder.Items.Where(pin => pin.Size != TileSize.Medium)) sizes.TryAdd(pin.Path, pin.Size);
             }
             else if (tile is PinnedItem pin)
             {
                 paths.Add(pin.Path);
                 if (pin.Size != TileSize.Medium) sizes.TryAdd(pin.Path, pin.Size);
+                if (pin.Spot != null) places.TryAdd(pin.Path, PlaceOf(pin.Spot));
             }
         }
         Settings.Current.StartMenu.Pinned = paths;
         Settings.Current.StartMenu.PinFolders = folders.Count > 0 ? folders : null;
         Settings.Current.StartMenu.TileSizes = sizes.Count > 0 ? sizes : null;
+        Settings.Current.StartMenu.TilePlaces = places.Count > 0 ? places : null;
         Settings.Current.Taskbar.FitStartPins(paths, folders.Select(folder => folder.Items));
         if (Saves) Settings.Save();
         StartChanged?.Invoke();
