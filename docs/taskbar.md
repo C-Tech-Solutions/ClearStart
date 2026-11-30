@@ -146,14 +146,27 @@ one window, and the app in front is highlighted.
 | Action | Result |
 | --- | --- |
 | Rest the mouse on a running app | Small live previews of its windows open next to the button |
-| Click, app not running | Opens it |
+| Click, app not running | Opens it, on this bar's monitor |
 | Click, one window | Brings it to the front, or minimizes it if it already was |
 | Click, several windows | Opens the previews at once; click one to switch to it |
 | On a preview: the × or a middle-click | Closes that window |
-| Shift+click or middle-click | Opens a new window |
+| Shift+click or middle-click | Opens a new window, on this bar's monitor |
 | Ctrl+Shift+click | Opens a new window as administrator |
 | Right-click | New window, pin or unpin, show or hide its pin on this taskbar, open file location, minimize / maximize / close |
 | Mouse wheel over the buttons | Scrolls them when there are more than fit |
+
+An app opened from a bar opens on that bar's monitor. ClearStart asks Windows to open it there, but
+many apps put their window back where it was last. So for half a minute after the click, each new
+window of that app that opens on another monitor is moved to the bar's monitor: the same size,
+made smaller only to fit, at the same place on the screen as a share of it. A maximized window is
+maximized there. A window that opens minimized or full screen stays where it opens, and so do the
+windows of an app run as administrator, which Windows does not let ClearStart move. Opening the app
+again from another bar in that half minute sends its next windows there instead. An app that keeps
+to one window, open on another monitor, brings that window to the front instead of opening another:
+when it does that within ten seconds of the click, that window is moved to the bar's monitor the
+same way. From the start menu, though, the window that was in front before the menu opened stays
+where it is. To have apps open where Windows puts them, switch off **Open apps on the monitor
+they're clicked on** in [Settings → Taskbar](settings.md#taskbar).
 
 A window that is minimized shrinks into its button on ClearStart's bar, and grows out of it when it
 comes back: on the bar of its own monitor if that bar lists it, whichever edge the bar is on.
@@ -207,6 +220,9 @@ One monitor always keeps its bar, so there is a way back to the settings.
 ClearStart starts with the apps pinned to the Windows taskbar, in the same order, apps from the
 Microsoft Store among them. It keeps following them until you change the pins in ClearStart. From
 then on the list is ClearStart's own.
+
+A desktop app from the Microsoft Store has its windows under its pin, as on the Windows taskbar:
+a window that does not say which app it is counts as the Store app its program belongs to.
 
 To bring over apps pinned in Windows after that, click **Bring them over** beside **Apps pinned in
 Windows** on the Taskbar page of the settings. It pins each one that is not pinned in ClearStart

@@ -248,6 +248,9 @@ internal sealed partial class SettingsView : UserControl
             Toggle(() => Taskbar.AllMonitors, value => Taskbar.AllMonitors = value, SettingsChange.Bars)));
         page.Children.Add(Row("Show only the windows on the taskbar's own monitor", null,
             Toggle(() => Taskbar.TasksOnOwnMonitorOnly, value => Taskbar.TasksOnOwnMonitorOnly = value, SettingsChange.Bars)));
+        // Asked at each click, so nothing is reopened.
+        page.Children.Add(Row("Open apps on the monitor they're clicked on", "From a taskbar or the start menu. Off: they open where Windows puts them",
+            Toggle(() => Taskbar.OpenOnClickedMonitor, _host.SetOpenOnClickedMonitor, SettingsChange.None)));
         // Applied by the host, bar by bar, without reopening them. Each monitor can differ: see below.
         page.Children.Add(Row("Pinned apps", "On the main taskbar only, or on every one. Each monitor can differ, below",
             Choice(() => Taskbar.PinsOnAllMonitors, _host.SetPinsOnAllBars, SettingsChange.None,
@@ -313,8 +316,7 @@ internal sealed partial class SettingsView : UserControl
         foreach (var screen in Screens())
         {
             string device = screen.DeviceName;
-            string title = TaskbarSettings.MonitorKey(device) + (screen.Primary ? "  ·  main display" : "") +
-                $"  ·  {screen.Bounds.Width} × {screen.Bounds.Height}";
+            string title = MonitorTitle(screen);
             // Hiding a bar, moving it and moving its Start button touch that one bar; the host saves those itself.
             // (It refuses to hide the last bar there is, and the choice then springs back to "Shown".)
             page.Children.Add(WideRow(title, null,
@@ -368,6 +370,11 @@ internal sealed partial class SettingsView : UserControl
             "Pinned apps and the search button change in place."));
         return page;
     }
+
+    /// <summary>A monitor as the pages name it: its display, whether it is the main one, and its size.</summary>
+    private static string MonitorTitle(AppBarScreen screen) =>
+        TaskbarSettings.MonitorKey(screen.DeviceName) + (screen.Primary ? "  ·  main display" : "") +
+        $"  ·  {screen.Bounds.Width} × {screen.Bounds.Height}";
 
     /// <summary>
     /// The pinned apps as chips to switch on and off for one monitor's taskbar. The line only shows while
@@ -430,6 +437,100 @@ internal sealed partial class SettingsView : UserControl
         return line;
     }
 
+    /// <summary>
+    /// The start menu's pinned apps and folders as chips to switch on and off for one monitor, and a button that
+    /// shows them all there again, those pinned later too.
+    /// </summary>
+    private FrameworkElement StartPinChips(string device)
+    {
+        var chips = new WrapPanel();
+        var none = Small("Nothing is pinned to Start yet.");
+        var state = Small("");
+        state.Margin = new Thickness(0, 0, 12, 0);
+        state.VerticalAlignment = VerticalAlignment.Center;
+        var all = Button("Show them all", () => Change(() => _host.ShowAllStartTilesOn(device), SettingsChange.None));
+        var foot = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        foot.Children.Add(state);
+        foot.Children.Add(all);
+        var body = new StackPanel();
+        body.Children.Add(chips);
+        body.Children.Add(none);
+        body.Children.Add(foot);
+        var made = new List<(IStartTile Tile, string Name, CheckBox Chip)>();
+
+        _loaders.Add(() =>
+        {
+            if (!StartMenu.PinsPerMonitor) return;
+
+            // The chips are only made again when the tiles themselves changed; a click just refills them.
+            var tiles = _host.Pins.Start.ToList();
+            if (!tiles.Select(tile => (tile, tile.Name)).SequenceEqual(made.Select(chip => (chip.Tile, chip.Name))))
+            {
+                chips.Children.Clear();
+                made.Clear();
+                foreach (var tile in tiles)
+                {
+                    FrameworkElement icon;
+                    if (tile is PinnedItem pin)
+                    {
+                        var image = new Image { Width = 16, Height = 16 };
+                        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+                        // The icon may still be loading; the binding picks it up when it arrives.
+                        image.SetBinding(Image.SourceProperty, new System.Windows.Data.Binding("LargeIcon") { Source = pin.Item });
+                        icon = image;
+                    }
+                    else
+                    {
+                        icon = new TextBlock
+                        {
+                            FontFamily = IconFont,
+                            FontSize = 15,
+                            Text = "\uE8B7",
+                            VerticalAlignment = VerticalAlignment.Center,
+                        };
+                    }
+                    icon.Margin = new Thickness(0, 0, 7, 0);
+
+                    var words = new StackPanel { Orientation = Orientation.Horizontal };
+                    words.Children.Add(icon);
+                    words.Children.Add(new TextBlock
+                    {
+                        Text = tile.Name,
+                        MaxWidth = 170,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    });
+
+                    var chip = new CheckBox { Style = StyleOf("ChoiceChip"), Content = words };
+                    var shown = tile;
+                    chip.Click += (_, _) =>
+                    {
+                        bool show = chip.IsChecked == true;
+                        Change(() => _host.ShowStartTileOn(device, shown, show), SettingsChange.None);
+                    };
+                    chips.Children.Add(chip);
+                    made.Add((tile, tile.Name, chip));
+                }
+            }
+
+            var here = _host.StartPinsShownOn(device);
+            foreach (var (tile, _, chip) in made)
+            {
+                chip.IsChecked = PinStore.Shows(tile, here);
+                // Here, not as the chip is made: a folder's apps change without the chips being made again.
+                chip.ToolTip = tile is PinFolder folder ? $"{folder.Name}: a folder of {folder.Items.Count}" : tile.Name;
+            }
+            none.Visibility = made.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            foot.Visibility = made.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            int count = made.Count(chip => chip.Chip.IsChecked == true);
+            state.Text = here == null
+                ? "Shows all of them, and the apps pinned later"
+                : $"Shows {count} of {made.Count}";
+            all.IsEnabled = here != null;
+        });
+        return body;
+    }
+
     private Panel StartMenuPage()
     {
         var look = new LookTarget(
@@ -437,17 +538,19 @@ internal sealed partial class SettingsView : UserControl
             () => Settings.Current.StartMenu.Tint, value => Settings.Current.StartMenu.Tint = value,
             StartMenuTint, SettingsChange.StartMenu);
 
-        var page = NewPage("Start menu", "How the menu opens, its size, its layout and its look, and the list of places.");
+        var page = NewPage("Start menu", "How the menu opens, its size, its layout and its look, the pinned apps on each monitor, and the list of places.");
         page.Children.Add(Group("Opening"));
         page.Children.Add(Row("Open with the Windows key",
             "Only while ClearStart has taken the place of the Windows taskbar, not in a preview",
             Toggle(() => StartMenu.TakeOverWinKey, value => StartMenu.TakeOverWinKey = value, SettingsChange.StartMenu)));
 
         page.Children.Add(Group("Size"));
-        page.Children.Add(Row("Width", null,
+        page.Children.Add(Row("Width",
+            "The widest the menu gets. With fewer pinned tiles across it is narrower, as wide as they need",
             SliderWith(640, 1800, 20, () => StartMenu.Width, value => StartMenu.Width = (int)value,
                 value => $"{value:0} px", SettingsChange.StartMenu)));
-        page.Children.Add(Row("Height", null,
+        page.Children.Add(Row("Height",
+            "The tallest the menu gets. With fewer rows of pinned tiles it is shorter, as tall as they and the places need",
             SliderWith(420, 1400, 20, () => StartMenu.Height, value => StartMenu.Height = (int)value,
                 value => $"{value:0} px", SettingsChange.StartMenu)));
         page.Children.Add(Row("Pinned tile scale",
@@ -479,6 +582,23 @@ internal sealed partial class SettingsView : UserControl
                 value => $"{value:0} px", SettingsChange.StartMenu)));
         page.Children.Add(Hint("Choosing a place for a part in the rows swaps it with the part that was there. " +
             "Dragging it in the drawing moves the others along to make room."));
+
+        page.Children.Add(Group("Pinned apps on each monitor"));
+        page.Children.Add(Row("Choose the pinned apps for each monitor",
+            "Off: the menu shows every pinned app on every monitor",
+            Toggle(() => StartMenu.PinsPerMonitor, value => StartMenu.PinsPerMonitor = value, SettingsChange.StartMenu)));
+        // The monitors' lines only while that is on. Each choice is the host's, which saves it.
+        var startPinsHint = Hint("A monitor shows every pinned app until one is switched off for it. From then on it " +
+            "shows the ones switched on, and the apps pinned in its own menu. A folder shows with all its apps. " +
+            "Right-clicking between the pinned apps in the menu chooses them there too.");
+        foreach (var screen in Screens())
+        {
+            var line = WideRow(MonitorTitle(screen), null, StartPinChips(screen.DeviceName));
+            _loaders.Add(() => line.Visibility = StartMenu.PinsPerMonitor ? Visibility.Visible : Visibility.Collapsed);
+            page.Children.Add(line);
+        }
+        _loaders.Add(() => startPinsHint.Visibility = StartMenu.PinsPerMonitor ? Visibility.Visible : Visibility.Collapsed);
+        page.Children.Add(startPinsHint);
 
         page.Children.Add(Group("Look"));
         AddLookRows(page, "Start menu", look);

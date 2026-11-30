@@ -12,12 +12,10 @@ using ManagedShell.ShellFolders;
 namespace ClearStart;
 
 // The start menu's motion. A dragged tile's icon floats under the pointer and flies to where it lands, the other tiles
-// slide to their new places, and a folder opens out of its tile and closes back into it. All of it is left out when
-// Windows' animation effects are off.
+// slide to their new places, and a folder's tray opens out of its tile and closes back into it. All of it is left out
+// when Windows' animation effects are off.
 public partial class StartMenuView
 {
-    private static readonly Brush FolderCardBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)));
-
     private readonly ScaleTransform _ghostScale = new();
     /// <summary>How far the floating icon is from the pointer: from where it was picked up, closing in as it rises.</summary>
     private readonly TranslateTransform _ghostGrab = new();
@@ -35,19 +33,15 @@ public partial class StartMenuView
     /// <summary>The tile a drop would go into, grown a little.</summary>
     private FrameworkElement? _hoverTile;
 
-    private readonly ScaleTransform _stageScale = new();
-    private readonly ScaleTransform _beforeScale = new();
+    private readonly ScaleTransform _trayScale = new();
     /// <summary>Counts a folder's openings and closings, so one that was overtaken does not end the next.</summary>
     private int _folderRun;
-    /// <summary>Where the pins were scrolled to when a folder opened, to come back to.</summary>
-    private double _pinsOffset;
 
     private void SetUpMotion()
     {
         Ghost.RenderTransform = new TransformGroup { Children = { _ghostScale, _ghostGrab, _ghostMove } };
         Ghost.Effect = _ghostShadow;
-        PinStage.RenderTransform = _stageScale;
-        PinsBefore.RenderTransform = _beforeScale;
+        FolderTray.RenderTransform = _trayScale;
     }
 
     /// <summary>Puts everything that moves back at rest at once: the menu closed, or opens again.</summary>
@@ -165,8 +159,7 @@ public partial class StartMenuView
         }
         else
         {
-            // Out of the open folder by its arrow: it goes that way. Otherwise it fades where it is.
-            FlyGhost(_openFolder != null ? FolderBack : null, 0.5, fade: true);
+            FlyGhost(null, 0.5, fade: true);
         }
     }
 
@@ -267,41 +260,44 @@ public partial class StartMenuView
         Slide(spots, null);
     }
 
-    private readonly record struct Spots(IEnumerable? Source, Dictionary<object, Point> Places);
+    private readonly record struct Spots(ItemsControl List, Dictionary<object, Point> Places);
 
-    /// <summary>Where each tile is now, to slide them from there once they have moved.</summary>
+    /// <summary>Where each tile is now, among the pins or in the open folder's tray, to slide them from there once they have moved.</summary>
     private Spots TileSpots()
     {
+        var list = ShownList;
         var places = new Dictionary<object, Point>(ReferenceEqualityComparer.Instance);
-        foreach (var item in PinList.Items)
+        foreach (var item in list.Items)
         {
-            if (PinList.ItemContainerGenerator.ContainerFromItem(item) is FrameworkElement cell && cell.IsVisible)
+            if (list.ItemContainerGenerator.ContainerFromItem(item) is FrameworkElement cell && cell.IsVisible)
             {
-                places[item] = cell.TranslatePoint(new Point(), PinList);
+                places[item] = cell.TranslatePoint(new Point(), list);
             }
         }
-        return new Spots(PinList.ItemsSource, places);
+        return new Spots(list, places);
     }
 
     /// <summary>
     /// Slides the tiles that moved from where they were, and grows the new ones in. Not <paramref name="landed"/>,
-    /// which the floating icon brings, and nothing when the pins shown changed for a folder's or back.
+    /// which the floating icon brings, and nothing when a folder's tray opened or closed meanwhile.
     /// </summary>
     private void Slide(Spots spots, object? landed)
     {
-        if (!Motion.On || !ReferenceEquals(PinList.ItemsSource, spots.Source)) return;
+        var list = spots.List;
+        if (!Motion.On || !ReferenceEquals(ShownList, list)) return;
         UpdateLayout();
-        foreach (var item in PinList.Items)
+        foreach (var item in list.Items)
         {
-            if (ReferenceEquals(item, landed) || PinList.ItemContainerGenerator.ContainerFromItem(item) is not UIElement cell
-                || TileOf(item) is not { } tile)
+            // A tile not shown on this monitor does not move or grow.
+            if (ReferenceEquals(item, landed) || list.ItemContainerGenerator.ContainerFromItem(item) is not UIElement cell
+                || !cell.IsVisible || TileOf(item) is not { } tile)
             {
                 continue;
             }
             var (scale, move) = Parts(tile);
             if (spots.Places.TryGetValue(item, out var was))
             {
-                var shift = was - cell.TranslatePoint(new Point(), PinList);
+                var shift = was - cell.TranslatePoint(new Point(), list);
                 if (shift.Length < 0.5) continue;
                 Motion.To(move, TranslateTransform.XProperty, 0, 260, Motion.Out, from: shift.X);
                 Motion.To(move, TranslateTransform.YProperty, 0, 260, Motion.Out, from: shift.Y);
@@ -327,105 +323,80 @@ public partial class StartMenuView
     /// <summary>A tile swells and settles, as something goes into it.</summary>
     private static void Bounce(UIElement tile) => ScaleBoth(Parts(tile).Scale, 1.12, 1, 320, Motion.Pop);
 
-    // ------------------------------------------------------------------ a folder opening and closing
+    // ------------------------------------------------------------------ a folder's tray opening and closing
 
     /// <summary>
-    /// A folder grows out of its tile as it opens, the pins going past and fading; closing, it shrinks back into its
-    /// tile as the pins come forward again. <paramref name="before"/> is a picture of what was shown before,
-    /// <paramref name="tile"/> where the folder's tile is among the pins, and <paramref name="closedInto"/> that tile,
-    /// once the pins are back.
+    /// A folder's tray grows out of its tile as it opens, the menu dimming behind it; closing, it shrinks back into the
+    /// tile as the menu comes forward again, and the tile swells as it takes it in. <paramref name="tile"/> is where the
+    /// folder's tile is, in the tray's layer's terms, and <paramref name="closedInto"/> that tile. Closing, the tray goes
+    /// on from <paramref name="shown"/>, how it looked when it was told to close, so one still opening turns back
+    /// where it is.
     /// </summary>
-    private void PlayFolderMotion(BitmapSource before, bool opening, Rect? tile, FrameworkElement? closedInto)
+    private void PlayTrayMotion(bool opening, Rect? tile, FrameworkElement? closedInto, TrayLook? shown = null)
     {
         int run = ++_folderRun;
-        double width = PinStage.ActualWidth, height = PinStage.ActualHeight;
-        if (width < 1 || height < 1) return;
-        var center = tile is { } at
-            ? new Point(Math.Clamp(at.X + at.Width / 2, 0, width), Math.Clamp(at.Y + at.Height / 2, 0, height))
-            : new Point(width / 2, height / 3);
-        double small = tile is { } size ? Math.Clamp(Math.Min(size.Width / width, size.Height / height), 0.15, 0.6) : 0.6;
-
-        PinsBefore.Source = before;
-        PinsBefore.Visibility = Visibility.Visible;
-        // Opening, the folder comes over the pins; closing, it goes into its tile over them.
-        Panel.SetZIndex(PinsBefore, opening ? -1 : 1);
-        _beforeScale.CenterX = _stageScale.CenterX = center.X;
-        _beforeScale.CenterY = _stageScale.CenterY = center.Y;
-
-        void Done()
+        var size = FolderTray.RenderSize;
+        if (size.Width < 1 || size.Height < 1)
         {
-            if (run != _folderRun) return;
-            PinsBefore.Visibility = Visibility.Collapsed;
-            PinsBefore.Source = null;
-            if (!opening && closedInto != null) Bounce(closedInto);
+            if (!opening) HideTray();
+            return;
         }
+        var at = new Point(Canvas.GetLeft(FolderTray), Canvas.GetTop(FolderTray));
+        var center = tile is { } from ? Center(from) - (Vector)at : new Point(size.Width / 2, size.Height / 2);
+        double small = tile is { } start ? Math.Clamp(Math.Min(start.Width / size.Width, start.Height / size.Height), 0.15, 0.6) : 0.6;
+        _trayScale.CenterX = center.X;
+        _trayScale.CenterY = center.Y;
 
         if (opening)
         {
-            ScaleBoth(_beforeScale, 1, 1.08, 260, Motion.Out);
-            Motion.To(PinsBefore, OpacityProperty, 0, 220, Motion.Out, from: 1, done: Done);
-            ScaleBoth(_stageScale, small, 1, 340, Motion.Pop);
-            Motion.To(PinStage, OpacityProperty, 1, 160, Motion.Out, from: 0);
+            ScaleBoth(_trayScale, small, 1, 320, Motion.Pop);
+            Motion.To(FolderTray, OpacityProperty, 1, 160, Motion.Out, from: 0);
+            Motion.To(FolderScrim, OpacityProperty, 1, 200, Motion.Out, from: 0);
+            return;
         }
-        else
+        var look = shown ?? new TrayLook(1, 1, 1);
+        ScaleBoth(_trayScale, look.Scale, small, 220, Motion.In);
+        Motion.To(FolderScrim, OpacityProperty, 0, 220, Motion.Out, from: look.Scrim);
+        Motion.To(FolderTray, OpacityProperty, 0, 220, Motion.In, from: look.Tray, done: () =>
         {
-            ScaleBoth(_beforeScale, 1, small, 260, Motion.Out);
-            Motion.To(PinsBefore, OpacityProperty, 0, 240, Motion.In, from: 1, done: Done);
-            ScaleBoth(_stageScale, 1.06, 1, 280, Motion.Out);
-            Motion.To(PinStage, OpacityProperty, 1, 220, Motion.Out, from: 0);
-        }
+            if (run != _folderRun) return;
+            HideTray();
+            if (closedInto != null) Bounce(closedInto);
+        });
     }
 
+    /// <summary>How big the tray is drawn and how see-through it and the dimming behind it are, as they are now.</summary>
+    private TrayLook LookOfTray() => new(_trayScale.ScaleX, FolderTray.Opacity, FolderScrim.Opacity);
+
+    /// <summary>How the tray looks part of the way through its motion: see <see cref="PlayTrayMotion"/>.</summary>
+    private readonly record struct TrayLook(double Scale, double Tray, double Scrim);
+
+    /// <summary>Puts the tray at rest at once: open, at full size; closed, gone.</summary>
     private void StopFolderMotion()
     {
         _folderRun++;
-        PinsBefore.Visibility = Visibility.Collapsed;
-        PinsBefore.Source = null;
-        ScaleBoth(_beforeScale, null, 1, 0, null);
-        Motion.Set(PinsBefore, OpacityProperty, 1);
-        ScaleBoth(_stageScale, null, 1, 0, null);
-        Motion.Set(PinStage, OpacityProperty, 1);
-        Motion.Set(PinsHeader, OpacityProperty, 1);
-        Motion.Set(FolderHeader, OpacityProperty, 1);
-    }
-
-    /// <summary>A picture of an element as it is now, the size it is on screen.</summary>
-    private static BitmapSource? Snapshot(FrameworkElement element)
-    {
-        double width = element.ActualWidth, height = element.ActualHeight;
-        if (width < 1 || height < 1) return null;
-        var dpi = VisualTreeHelper.GetDpi(element);
-        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(width * dpi.DpiScaleX), (int)Math.Ceiling(height * dpi.DpiScaleY),
-            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
-        // Drawn through a brush, so where the element sits in the menu does not shift the picture.
-        var drawing = new DrawingVisual();
-        using (var context = drawing.RenderOpen())
-        {
-            var area = new Rect(0, 0, width, height);
-            context.DrawRectangle(new VisualBrush(element)
-            {
-                Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top,
-                ViewboxUnits = BrushMappingMode.Absolute, Viewbox = area,
-            }, null, area);
-        }
-        bitmap.Render(drawing);
-        bitmap.Freeze();
-        return bitmap;
+        ScaleBoth(_trayScale, null, 1, 0, null);
+        Motion.Set(FolderTray, OpacityProperty, 1);
+        Motion.Set(FolderScrim, OpacityProperty, 1);
+        if (_openFolder == null) HideTray();
     }
 
     // ------------------------------------------------------------------ helpers
 
+    /// <summary>The cell a tile is drawn in: among the pins, or in the open folder's tray.</summary>
+    private DependencyObject? CellOf(object item) =>
+        PinList.ItemContainerGenerator.ContainerFromItem(item)
+        ?? (_openFolder != null ? FolderList.ItemContainerGenerator.ContainerFromItem(item) : null);
+
     /// <summary>A pinned tile's button, as drawn: the one with the icon, which is what moves.</summary>
     private FrameworkElement? TileOf(object item) =>
-        PinList.ItemContainerGenerator.ContainerFromItem(item) is FrameworkElement cell && VisualTreeHelper.GetChildrenCount(cell) > 0
+        CellOf(item) is FrameworkElement cell && VisualTreeHelper.GetChildrenCount(cell) > 0
             ? VisualTreeHelper.GetChild(cell, 0) as FrameworkElement
             : null;
 
-    /// <summary>Where a tile is among the pins, in the stage's own terms.</summary>
-    private Rect? TileBounds(IStartTile tile) =>
-        PinList.ItemContainerGenerator.ContainerFromItem(tile) is FrameworkElement { IsVisible: true } cell
-            ? Bounds(cell, PinStage)
-            : null;
+    /// <summary>Where a tile is, in <paramref name="to"/>'s terms; null for one not shown.</summary>
+    private Rect? TileBounds(IStartTile tile, Visual to) =>
+        CellOf(tile) is FrameworkElement { IsVisible: true } cell ? Bounds(cell, to) : null;
 
     /// <summary>The element named Icon in a tile or a row of the list, as the templates name it.</summary>
     private static FrameworkElement? FindIcon(DependencyObject root) => FindNamed(root, "Icon");

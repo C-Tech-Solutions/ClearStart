@@ -878,24 +878,31 @@ public partial class TaskbarView : UserControl
         }
     }
 
-    /// <summary>Starts the app (again): a pinned app through its pin, a running one through its program.</summary>
-    private static void OpenNew(AppButton app, bool elevated = false)
+    /// <summary>
+    /// Starts the app (again): a pinned app through its pin, a running one through its program. It opens on this bar's
+    /// monitor (see <see cref="ShellHost.OpenOn"/>).
+    /// </summary>
+    private void OpenNew(AppButton app, bool elevated = false)
     {
-        if (app.Pin != null)
+        IntPtr monitor = _monitor;
+        if (app.Pin is { } pin)
         {
-            Launcher.Launch(app.Pin.Item, elevated);
+            _host.OpenOn(monitor, app.AppName, pin.AppKeys, on => Launcher.Launch(pin.Item, elevated, on));
             return;
         }
 
         var window = app.First;
         if (window == null) return;
+        var keys = TaskbarApps.KeysOf(window);
         if (window.IsUWP && !string.IsNullOrEmpty(window.AppUserModelID))
         {
-            Launcher.Run(AppCatalog.AppsFolderPrefix + window.AppUserModelID);
+            string target = AppCatalog.AppsFolderPrefix + window.AppUserModelID;
+            _host.OpenOn(monitor, app.AppName, keys, _ => Launcher.Run(target));
         }
         else if (!string.IsNullOrEmpty(window.WinFileName))
         {
-            Launcher.Run(window.WinFileName, elevated: elevated);
+            string file = window.WinFileName;
+            _host.OpenOn(monitor, app.AppName, keys, _ => Launcher.Run(file, elevated: elevated));
         }
     }
 

@@ -70,8 +70,20 @@ internal static class Native
         [MarshalAs(UnmanagedType.LPWStr)] public string? lpClass;
         public IntPtr hkeyClass;
         public uint dwHotKey;
-        public IntPtr hIcon;
+        // One field in Windows for two things: the icon, or (with SEE_MASK_HMONITOR) the monitor to open on.
+        public IntPtr hMonitor;
         public IntPtr hProcess;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct WINDOWPLACEMENT
+    {
+        public int length;
+        public int flags;
+        public int showCmd;
+        public POINT ptMinPosition;
+        public POINT ptMaxPosition;
+        public RECT rcNormalPosition;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -175,6 +187,8 @@ internal static class Native
     internal const uint SWP_NOACTIVATE = 0x0010;
     internal const uint SWP_SHOWWINDOW = 0x0040;
     internal const uint SWP_HIDEWINDOW = 0x0080;
+    /// <summary>Only posts the change to the window's thread: a busy program cannot hold the caller up.</summary>
+    internal const uint SWP_ASYNCWINDOWPOS = 0x4000;
     internal static readonly IntPtr HWND_TOPMOST = new(-1);
     internal static readonly IntPtr HWND_BOTTOM = new(1);
 
@@ -239,6 +253,40 @@ internal static class Native
     [DllImport("kernel32.dll")]
     internal static extern uint GetCurrentThreadId();
 
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr OpenProcess(uint access, bool inherit, uint processId);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetApplicationUserModelId(IntPtr process, ref uint length, StringBuilder? id);
+
+    private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    private const int ERROR_INSUFFICIENT_BUFFER = 122;
+
+    /// <summary>
+    /// The app id of the Store app a process runs as ("family!app"), as Windows' taskbar knows it; null for a process
+    /// that is not one, or that cannot be asked.
+    /// </summary>
+    internal static string? PackageAppIdOf(uint processId)
+    {
+        if (processId == 0) return null;
+        IntPtr process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+        if (process == IntPtr.Zero) return null;
+        try
+        {
+            uint length = 0;
+            if (GetApplicationUserModelId(process, ref length, null) != ERROR_INSUFFICIENT_BUFFER || length == 0) return null;
+            var id = new StringBuilder((int)length);
+            return GetApplicationUserModelId(process, ref length, id) == 0 ? id.ToString() : null;
+        }
+        finally
+        {
+            CloseHandle(process);
+        }
+    }
+
     internal const uint WAIT_OBJECT_0 = 0;
     internal const uint WAIT_TIMEOUT = 0x102;
     internal const uint QS_SENDMESSAGE = 0x0040;
@@ -301,6 +349,17 @@ internal static class Native
 
     [DllImport("user32.dll")]
     internal static extern bool ShowWindow(IntPtr hwnd, int cmd);
+
+    /// <summary>Like ShowWindow, but only posts the request: a busy program cannot hold the caller up.</summary>
+    [DllImport("user32.dll")]
+    internal static extern bool ShowWindowAsync(IntPtr hwnd, int cmd);
+
+    /// <summary>True while the window is maximized.</summary>
+    [DllImport("user32.dll")]
+    internal static extern bool IsZoomed(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    internal static extern bool GetWindowPlacement(IntPtr hwnd, ref WINDOWPLACEMENT placement);
 
     [DllImport("user32.dll")]
     internal static extern bool IsWindowVisible(IntPtr hwnd);

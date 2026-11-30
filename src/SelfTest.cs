@@ -173,6 +173,16 @@ internal static partial class SelfTest
                 errors.Add("Room watch: " + ex);
             }
 
+            // Apps opening on the monitor they were opened from, on made-up windows: nothing is opened or moved.
+            try
+            {
+                report["openOnMonitor"] = CheckOpenOnMonitor(errors, host);
+            }
+            catch (Exception ex)
+            {
+                errors.Add("Open on monitor: " + ex);
+            }
+
             // Apps installed or removed while ClearStart runs: the apps folder read again, and the self-test's own list
             // and a folder of its own changed. No app is installed or removed, and the Start menu folders are not touched.
             try
@@ -1366,8 +1376,9 @@ internal static partial class SelfTest
 
                 // The pinned tiles and folders, in memory; the pins are read back as they were after.
                 var pinsBefore = (Pinned: menuSettings.Pinned?.ToList(), Folders: menuSettings.PinFolders?
-                    .Select(folder => new PinFolderEntry { Name = folder.Name, Items = folder.Items.ToList(), Size = folder.Size })
-                    .ToList(), Sizes: menuSettings.TileSizes?.ToDictionary(StringComparer.OrdinalIgnoreCase));
+                    .Select(folder => new PinFolderEntry { Name = folder.Name, Items = folder.Items.ToList(), Size = folder.Size, Place = folder.Place })
+                    .ToList(), Sizes: menuSettings.TileSizes?.ToDictionary(StringComparer.OrdinalIgnoreCase),
+                    Places: menuSettings.TilePlaces?.ToDictionary(StringComparer.OrdinalIgnoreCase));
                 try
                 {
                     try
@@ -1386,12 +1397,29 @@ internal static partial class SelfTest
                     {
                         errors.Add("Tile sizes: " + ex);
                     }
+                    try
+                    {
+                        report["startPinsPerMonitor"] = await CheckStartPinsPerMonitorAsync(host, menu, stage, directory, errors);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add("Start pins per monitor: " + ex);
+                    }
+                    try
+                    {
+                        report["menuFit"] = await CheckMenuFitsPinsAsync(host, directory, errors);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add("Menu fit: " + ex);
+                    }
                 }
                 finally
                 {
                     menuSettings.Pinned = pinsBefore.Pinned;
                     menuSettings.PinFolders = pinsBefore.Folders;
                     menuSettings.TileSizes = pinsBefore.Sizes;
+                    menuSettings.TilePlaces = pinsBefore.Places;
                     host.Pins.ReloadStart();
                 }
 
@@ -1877,6 +1905,9 @@ internal static partial class SelfTest
             using var stream = File.Create(path);
             encoder.Save(stream);
         }
+
+        /// <summary>Makes the backdrop another size; the window follows it.</summary>
+        public void Resize(double width, double height) => (_root.Width, _root.Height) = (width, height);
 
         public void Close() => _window.Close();
     }

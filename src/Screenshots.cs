@@ -70,6 +70,8 @@ internal static partial class SelfTest
 
             Settings.Current.Taskbar.Pinned = PathsOf(StandInTaskbarPins);
             Settings.Current.StartMenu.Pinned = PathsOf(StandInStartPins);
+            // In order, row by row: the places of this PC's own tiles mean nothing for the stand-ins.
+            Settings.Current.StartMenu.TilePlaces = null;
             host.Pins.Reload();
 
             var trayItems = PathsOf(new[] { "Windows Security", "Phone Link", "Quick Assist" })
@@ -130,6 +132,15 @@ internal static partial class SelfTest
                 }
             }
 
+            // The menu as big as it opens: no wider or taller than its pins and places need (see StartMenuWindow.Place).
+            // On a stage of its own, the stage shrinks with it.
+            void Fit(StartMenuView menu, Stage? stage = null)
+            {
+                var size = menu.FittedSize(menu.Width, menu.Height);
+                (menu.Width, menu.Height) = (size.Width, size.Height);
+                stage?.Resize(size.Width + 40, size.Height + 40);
+            }
+
             // A whole desktop: a bar on one edge and, if asked, the start menu open where it really opens
             // (against the bar, 12 from it, centred along it: see StartMenuWindow.Place).
             async Task Desktop(string name, AppBarEdge edge, double thickness, bool menuOpen, string query = "")
@@ -158,6 +169,7 @@ internal static partial class SelfTest
                 try
                 {
                     await Task.Delay(2500);
+                    if (menu != null) Fit(menu);
                     if (menu != null && query.Length > 0)
                     {
                         menu.SetQuery(query);
@@ -255,6 +267,7 @@ internal static partial class SelfTest
                 try
                 {
                     await Task.Delay(2500);
+                    Fit(menu, stage);
                     stage.Save(File("start-menu.png"));
                 }
                 finally
@@ -276,6 +289,7 @@ internal static partial class SelfTest
                 try
                 {
                     await Task.Delay(2500);
+                    Fit(menu, stage);
                     stage.Save(File("start-menu-rearranged.png"));
                 }
                 finally
@@ -301,6 +315,8 @@ internal static partial class SelfTest
                 try
                 {
                     await Task.Delay(2500);
+                    // Fitted once, with the folder shut: an open folder keeps the menu's height.
+                    Fit(menu, stage);
                     stage.Save(File("start-menu-folder.png"));
                     menu.ShowFolder(host.Pins.Start.OfType<PinFolder>().FirstOrDefault());
                     await Task.Delay(1000);
@@ -337,6 +353,7 @@ internal static partial class SelfTest
                 try
                 {
                     await Task.Delay(2500);
+                    Fit(menu, stage);
                     stage.Save(File("start-menu-tile-sizes.png"));
                 }
                 finally
@@ -348,9 +365,33 @@ internal static partial class SelfTest
                 }
             });
 
+            // Only three apps pinned: the menu as narrow and short as they need. Made in memory only, and the pins put back after.
+            await Try("start-menu-few-pins.png", async () =>
+            {
+                var start = Settings.Current.StartMenu;
+                var before = start.Pinned?.ToList();
+                start.Pinned = PathsOf(StandInStartPins.Take(3));
+                host.Pins.ReloadStart();
+                var menu = new StartMenuView(host, () => { }) { Width = start.Width, Height = start.Height };
+                var stage = new Stage(menu, start.Width + 40, start.Height + 40);
+                try
+                {
+                    await Task.Delay(2500);
+                    Fit(menu, stage);
+                    stage.Save(File("start-menu-few-pins.png"));
+                }
+                finally
+                {
+                    stage.Close();
+                    menu.Detach();
+                    start.Pinned = before;
+                    host.Pins.ReloadStart();
+                }
+            });
+
             await Try("settings-appearance.png", () => Page("settings-appearance.png", SettingsPage.Appearance, 900));
             await Try("settings-taskbar.png", () => Page("settings-taskbar.png", SettingsPage.Taskbar, 950));
-            await Try("settings-start-menu.png", () => Page("settings-start-menu.png", SettingsPage.StartMenu, 1770));
+            await Try("settings-start-menu.png", () => Page("settings-start-menu.png", SettingsPage.StartMenu, 1901));
             await Try("settings-weather.png", async () =>
             {
                 var place = Settings.Current.Weather;

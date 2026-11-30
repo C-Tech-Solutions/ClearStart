@@ -23,19 +23,32 @@ It has four parts:
 | **Places** | A column with your name at the top, a list of places you choose, and the settings and power buttons at the bottom. |
 
 All apps, Pinned and Places sit side by side, in the order you choose: see [Layout](#layout).
+The menu is only as big as its pinned tiles need, up to the width and height set in [Size and
+look](#size-and-look). The pinned part is as wide as the columns the tiles are in and as tall as
+the rows they fill: two medium tiles side by side make it two tiles wide, and tiles in one column
+make it one tile wide (see [Arranging the tiles](#arranging-the-tiles)). Tile sizes and the tile
+scale count too. A folder's tile takes one place, but the menu keeps room for as many tiles across
+as the folder's apps fill, since an open folder shows in the same place. The list of apps and the
+places keep their widths, and with nothing pinned the pinned part keeps its full width, for its
+hint and for apps to be dropped on. The menu stays tall enough for the places to show without
+scrolling, and never gets shorter than 420 px, so a search still shows a good few results.
+
+<p align="center">
+  <img src="images/start-menu-few-pins.png" width="600" alt="The start menu with three pinned tiles in one row: the pinned part is three tiles wide and the menu is shorter, with all apps and the places as wide as before">
+</p>
 
 ## Using it
 
 | Action | Result |
 | --- | --- |
 | Type | Searches the apps, and from the second letter Windows' settings and tools too. The arrow keys move through the results; Enter opens the highlighted one or the first match. When nothing matches, Enter runs what was typed as a command. Esc clears the search, then closes an open folder, then closes the menu |
-| Click an app or a pinned tile | Opens it. Ctrl+Shift+click on a tile opens it as administrator |
-| Right-click an app or a pinned tile | Open, run as administrator, pin or unpin from Start and the taskbar, open file location, properties. A pinned tile also has its [size](#tile-sizes), move to front, move to a folder (or a new one), take out of its folder, and sort A to Z. Properties is Windows' own Properties window: for a pinned shortcut the shortcut's, for a program the program's. A Store app has none, so it is greyed out |
-| Drag a pinned tile | Moves it among the pins. Dropped on another tile, it makes a folder of the two; dropped on a folder, it goes in |
-| Drag an app from the list onto the pins | Pins it where it is dropped: between tiles, into a folder, or onto a tile to make a folder of the two |
-| Click a folder | Opens it in place of the pins. The arrow goes back; a tile dropped on the arrow comes out of the folder. Click the name to rename it |
-| Right-click a folder | Open, rename, size, move to front, sort its apps A to Z, ungroup |
-| Right-click the space among the pins | Sort A to Z |
+| Click an app or a pinned tile | Opens it, on the monitor the menu is open on, the way [an app opened from a bar](taskbar.md#app-buttons) does. Ctrl+Shift+click on a tile opens it as administrator |
+| Right-click an app or a pinned tile | Open, run as administrator, pin or unpin from Start and the taskbar, open file location, properties. A pinned tile also has its [size](#tile-sizes), move to front, move to a folder (or a new one), take out of its folder, and sort A to Z, and, with [pinned apps chosen for each monitor](#pinned-apps-on-each-monitor) or more than one taskbar, hide on this monitor. Properties is Windows' own Properties window: for a pinned shortcut the shortcut's, for a program the program's. A Store app has none, so it is greyed out |
+| Drag a pinned tile | Moves it to the place it is dropped in, and the tiles from there on move along to make room: see [Arranging the tiles](#arranging-the-tiles). Dropped on the middle of another tile, it makes a folder of the two; dropped on a folder, it goes in |
+| Drag an app from the list onto the pins | Pins it where it is dropped: in a place of its own, into a folder, or onto a tile to make a folder of the two |
+| Click a folder | Opens it as a tray over the menu: see [Folders of pins](#folders-of-pins). Click outside the tray or press Esc to close it; drag an app out of it to put it among the pins. Click the name to rename it |
+| Right-click a folder | Open, rename, size, move to front, sort its apps A to Z, ungroup, and, with pinned apps chosen for each monitor or more than one taskbar, hide on this monitor |
+| Right-click the space among the pins | Sort A to Z, and [the pinned apps on this monitor](#pinned-apps-on-each-monitor): whether they are chosen for each monitor, which of them show on this one, and the settings for them |
 | Right-click a Windows setting or tool | Open, run as administrator (not for a settings page), add to or remove from the places |
 | Click a place | Opens it |
 | Right-click a place | Open, properties (for a folder, a file or a `shell:` location), move up or down, add a line below, remove, or "Customize this list…" for the settings page |
@@ -59,11 +72,37 @@ editor on Home, are left out too.
 For files and the web, click the [search button](taskbar.md#the-search-button) next to Start, which
 opens Windows Search.
 
+## Arranging the tiles
+
+The tiles sit on a grid, and each stays in the place you drop it. Drop a tile in an empty place
+and it goes there; drop it where another tile is, and that tile and the ones after it move along a
+place, row by row, until one reaches an empty place, so a tile dropped between two others goes in
+between them. They wrap at the width the tiles take already: a pinned part two tiles wide stays
+two wide, and one tile wide stays one, unless the tile dropped is too wide for it. A tile moved
+further along the rows has the tiles in between move back into the place it left. Rows and columns
+left with no tile in them close up, so there is never an empty row or column between the tiles.
+Put the tiles in one column and the pinned part is one tile wide; spread them out and it widens,
+up to the menu's full width.
+
+While you drag, a shaded box shows where the tile will land. Near the right edge of the tiles a
+spare column opens for it, while the menu has room for one more, and near the bottom a spare row.
+Once open, the spare column or row stays until you let go, so the menu does not grow and shrink
+under the pointer. Small tiles go by half a place across and down, so four of them can share one
+place. **Move to
+front** on a tile's right-click menu puts it at the top left.
+
+Tiles from before this version are laid out in the order they were in, row by row, until you move
+one. Where each tile is is kept in ClearStart's settings file.
+
 ## Folders of pins
 
 Drop one pinned tile on another to put them in a folder. The folder's tile shows its first four
-apps; click it to open it. The folder opens out of its tile, on a card of its own, and closes back
-into it.
+apps. Click it and its apps pop out of it on a tray over the menu, which dims behind it. The tray
+is about as many apps across as down, up to four across, and scrolls when a folder has more than
+fit. Drag the apps in the tray to put them in order, or drag one out of the tray: the tray closes,
+and the app can be dropped among the pins or on another tile. Click the name at the top of the
+tray to rename the folder, or right-click in the tray to rename it, sort its apps or close it.
+Click outside the tray or press Esc and it goes back into its tile. Typing a search closes it too.
 
 While you drag a tile or an app, its icon floats under the pointer. Let go and it flies into its
 new place while the other tiles slide aside; let go anywhere else and it flies back. A tile you
@@ -72,7 +111,7 @@ setting: with animations off, things just move.
 
 <p align="center">
   <img src="images/start-menu-folder.png" width="480" alt="The start menu's pinned tiles, with a folder named Tools among them showing four small icons">
-  <img src="images/start-menu-folder-open.png" width="480" alt="The Tools folder open in place of the pinned tiles, with its name at the top beside a back arrow">
+  <img src="images/start-menu-folder-open.png" width="480" alt="The Tools folder open as a tray over the start menu, with its name at the top and its apps under it, and the rest of the menu dimmed">
 </p>
 
 The apps in a folder still count as pinned to Start. Unpinning the last app in a folder removes
@@ -88,14 +127,42 @@ share the place of one. A small tile shows only its icon; a large one shows a bi
   <img src="images/start-menu-tile-sizes.png" width="720" alt="The start menu's pinned tiles in four sizes: Microsoft Edge large, File Explorer and Microsoft Store wide, four small tiles sharing one place, and the rest medium">
 </p>
 
-The tiles keep their order, row by row. Each goes in the first place after the one before it
-that it fits in, so a wide tile that does not fit at the end of a row starts the next one and
-leaves a gap. Where only one medium tile fits across (a narrow menu, or tiles drawn big), wide and
-large tiles are drawn medium. A folder made on a tile takes that tile's size. The sizes are kept in
-ClearStart's settings file.
+A resized tile stays where it is, as far as it fits in the menu, and the tiles in its way move
+down. Where only one medium tile fits across (tiles drawn big in a narrow menu), wide and large
+tiles are drawn medium. A folder made on a tile takes that tile's size and place. The sizes are
+kept in ClearStart's settings file.
 
 To draw all the tiles bigger or smaller, use **Settings → Start menu → Pinned tile scale**
 (70% to 150%). Bigger tiles fit fewer across.
+
+## Pinned apps on each monitor
+
+The menu shows every pinned app wherever it opens. To show some on one monitor and others on
+another, as the taskbar can, open the menu on a monitor, right-click the space among the pins and
+point to **Pinned apps on this monitor**. Untick the apps and folders that monitor should leave out;
+the tiles after them close up. That switches on **Choose them for each monitor**, at the top of the
+same menu. It is off unless you switch it on, and it is the same switch as **Settings → Start menu →
+Choose the pinned apps for each monitor**. **More in Settings…** at the bottom opens that page.
+
+With it on, right-click a tile or a folder and choose **Hide on this monitor** to leave it out
+there, and tick it under **Pinned apps on this monitor** to bring it back; **All of them** puts
+every one back on that monitor. With
+more than one taskbar, **Hide on this monitor** is there with the switch off too, and switches it
+on. The settings page has a line for each monitor with a chip for each pinned app and folder, and
+**Show them all**, to choose them there.
+
+- A monitor shows every pinned app until one is switched off for it. From then on it shows the
+  ones switched on.
+- An app pinned in the menu on a monitor, by its right-click menu or by dragging it in from the
+  list, shows on that monitor. Whether it shows on the others is up to each of them: one that still
+  shows every pinned app shows it too.
+- A folder shows, with all its apps, on the monitors that show it. An app put in a folder shows
+  wherever the folder does, and one taken out of a folder stays where the folder was shown.
+- Unpinning an app takes it off every monitor. Pinned again, it shows where a newly pinned app
+  would.
+- Each monitor's choice is kept while the switch is off, so switching it on again brings it back.
+  Choosing a tile in the menu while it is off switches it on: that monitor starts from every pinned
+  app, as it showed them, and the others get back what was kept for them.
 
 ## Layout
 
@@ -167,7 +234,7 @@ Also on the Start menu page:
 | Setting | What it does |
 | --- | --- |
 | Open with the Windows key | In live mode, the Windows key opens this menu |
-| Width, Height | The menu's size |
+| Width, Height | The widest and the tallest the menu gets. With fewer pinned tiles across it is narrower, and with fewer rows of them shorter |
 | Pinned tile scale | How big the pinned tiles are drawn, 70% to 150%. Each tile's own size is on its right-click menu |
 | Start menu transparency | 100% is fully see-through, 0% a solid color |
 | Behind the start menu | Clear, blurred or frosted |

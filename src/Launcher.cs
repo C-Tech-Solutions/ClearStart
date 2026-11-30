@@ -11,13 +11,15 @@ internal static class Launcher
 {
     private const uint SEE_MASK_INVOKEIDLIST = 0x0000000C;
     private const uint SEE_MASK_FLAG_NO_UI = 0x00000400;
+    private const uint SEE_MASK_HMONITOR = 0x00200000;
     private const int ERROR_CANCELLED = 1223;
 
     /// <summary>
     /// Opens a shell item the way double-clicking it would. Works for anything the shell knows,
     /// including Store apps that have no file path.
     /// </summary>
-    public static bool Launch(ShellItem? item, bool elevated = false)
+    /// <param name="monitor">The monitor Windows is asked to open it on; apps that place their own windows may not.</param>
+    public static bool Launch(ShellItem? item, bool elevated = false, IntPtr monitor = default)
     {
         if (item == null) return false;
         try
@@ -28,10 +30,11 @@ internal static class Launcher
                 var info = new Native.SHELLEXECUTEINFO
                 {
                     cbSize = Marshal.SizeOf<Native.SHELLEXECUTEINFO>(),
-                    fMask = SEE_MASK_INVOKEIDLIST | SEE_MASK_FLAG_NO_UI,
+                    fMask = SEE_MASK_INVOKEIDLIST | SEE_MASK_FLAG_NO_UI | (monitor != IntPtr.Zero ? SEE_MASK_HMONITOR : 0),
                     lpVerb = elevated ? "runas" : null,
                     lpIDList = pidl,
                     nShow = 1, // SW_SHOWNORMAL
+                    hMonitor = monitor,
                 };
                 if (Native.ShellExecuteEx(ref info))
                 {

@@ -71,6 +71,7 @@ Keys are written here with a dot: `taskbar.edge` is the `edge` key inside the `t
 | `taskbar.combineWindows` | `true` | One button per app. `false` gives every window its own button |
 | `taskbar.showLabels` | `false` | Window titles next to the icons |
 | `taskbar.tasksOnOwnMonitorOnly` | `true` | Each bar shows only the windows on its own monitor |
+| `taskbar.openOnClickedMonitor` | `true` | An app opened from a bar or the start menu opens on that monitor. `false` leaves it where Windows puts it |
 | `taskbar.iconSize` | `0` | App icon size on every bar, 16 to 48. `0` is automatic. A size too big for a bar is shrunk to fit |
 | `taskbar.pinned` | `null` | Pinned launchers, in their order on the bar. `null` follows what is pinned in Windows |
 | `taskbar.pinsOnAllMonitors` | `true` | The pinned apps on every bar, or only the main one. A monitor's own `pins` wins over this |
@@ -102,6 +103,7 @@ Keys are written here with a dot: `taskbar.edge` is the `edge` key inside the `t
 | `startMenu.pinFolders` | `null` | The folders among the pinned tiles: each a `name`, the `items` in it (paths from `pinned`) and the `size` of its tile |
 | `startMenu.tileSizes` | `null` | The size of each pinned tile that is not medium, by its path: `small`, `wide` or `large` |
 | `startMenu.pinScale` | `100` | How big the pinned tiles are drawn, 70 to 150 percent |
+| `startMenu.pinsPerMonitor` | `false` | Show on each monitor the pinned tiles chosen for it, its `startPins` under [`taskbar.monitors`](#per-monitor-settings). With `false`, every monitor shows them all |
 | `startMenu.showPlaces` | `true` | The list of places. `false` leaves its column with only your name and the settings and power buttons |
 | `startMenu.placesSide` | `right` | Which side of the menu the column is on, `right` or `left`, while `startMenu.order` is left out. The settings window does not change it any more: it writes `startMenu.order` |
 | `startMenu.placesWidth` | `180` | Width of the column, 140 to 340. A narrow menu narrows it further, to leave room for the apps |
@@ -133,8 +135,8 @@ What is sent, and how a download is checked before it runs, is in [Updates](upda
 ## Per-monitor settings
 
 `taskbar.monitors` holds what is different on one monitor, keyed by the monitor itself.
-Each of `edge`, `size` (thickness), `startButton`, `hidden`, `pins` and `chosenPins` is optional;
-anything left out follows the general setting. Icon sizes are the same on every bar.
+Each of `edge`, `size` (thickness), `startButton`, `hidden`, `pins`, `chosenPins` and `startPins`
+is optional; anything left out follows the general setting. Icon sizes are the same on every bar.
 
 ```json
 "monitors": {
@@ -165,6 +167,12 @@ anything left out follows the general setting. Icon sizes are the same on every 
   `taskbar.pinned` writes it (or, while that is `null`, as the full path of the shortcut in the
   Windows pinned folder). The settings window and the menus fill the list in. It is kept while
   `pins` says something else, so going back to `chosen` brings the same ones back.
+- `startPins` is the start menu's: the pinned tiles it shows on that monitor while
+  `startMenu.pinsPerMonitor` is `true`, each written as `startMenu.pinned` writes it. A folder
+  shows, with all its apps, when any of them is listed. Left out, the monitor shows every pinned
+  tile, those pinned later too; an empty list shows none. ClearStart keeps the list in step with
+  the pins: an app no longer pinned leaves it, and the rest of a folder joins it. It is kept while
+  `startMenu.pinsPerMonitor` is `false`.
 
 ## Places
 

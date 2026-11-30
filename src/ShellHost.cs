@@ -65,6 +65,8 @@ internal sealed class ShellHost : IDisposable
     private readonly DispatcherTimer _explorerTimer;
     // Keeps the bars' room on the desktop for a while after each change to the displays (see RoomWatch).
     private readonly RoomWatch _roomWatch;
+    // Moves the windows of an app opened from a monitor's taskbar or start menu to that monitor (see OpenOn).
+    private readonly LaunchWatch _launchWatch;
     // Explorer's main taskbar window the bars are docked through. Explorer forgets the bars when it starts again.
     private IntPtr _explorerTaskbar;
     // The Explorer that shows the Windows taskbar, watched so that ClearStart's tray steps back the moment it closes.
@@ -174,6 +176,10 @@ internal sealed class ShellHost : IDisposable
             QueueScreenCheck();
         };
         _roomWatch = new RoomWatch(() => _bars, _dispatcher);
+        _launchWatch = new LaunchWatch(
+            () => TaskView.OfType<ApplicationWindow>().Select(window =>
+                (window.Handle, (Func<IReadOnlyList<string>>)(() => TaskbarApps.KeysOf(window)))),
+            TaskView, LaunchWatch.MoveTo, () => DateTime.UtcNow, _dispatcher);
         _explorerTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
         {
             Interval = TimeSpan.FromSeconds(1),
@@ -221,6 +227,35 @@ internal sealed class ShellHost : IDisposable
     public int BarCount => _bars.Count;
 
     public bool HasRenderedBars { get; private set; }
+
+    /// <summary>
+    /// Opens an app from a monitor's taskbar or start menu so that it shows on that monitor: Windows is asked to open
+    /// it there, and for half a minute its new windows that open on another monitor are moved there, as is a window of it
+    /// that was open already if the app brings that to the front instead (see <see cref="LaunchWatch"/>). With that
+    /// switched off (<see cref="TaskbarSettings.OpenOnClickedMonitor"/>) it opens wherever Windows and the app put it.
+    /// The self-test watches for nothing.
+    /// </summary>
+    /// <param name="appKeys">What tells the app's windows apart, as the taskbar groups them.</param>
+    /// <param name="open">Opens the app on the monitor it is given, or where Windows chooses when that is zero; false
+    /// when it did not open.</param>
+    /// <param name="closesMenu">The start menu closes after this, and Windows gives the focus back to the window that was
+    /// in front: that one coming to the front is not the app bringing it up.</param>
+    public bool OpenOn(IntPtr monitor, string name, IEnumerable<string> appKeys, Func<IntPtr, bool> open,
+        bool closesMenu = false)
+    {
+        if (!Settings.Current.Taskbar.OpenOnClickedMonitor) monitor = IntPtr.Zero;
+        LaunchWatch.Opening? opening = null;
+        if (Mode != HostMode.SelfTest && !_disposed)
+        {
+            IntPtr focusBack = closesMenu && monitor != IntPtr.Zero
+                ? LaunchWatch.Highest(TaskView.OfType<ApplicationWindow>().Select(window => window.Handle))
+                : IntPtr.Zero;
+            opening = _launchWatch.Watch(name, appKeys, monitor, focusBack);
+        }
+        bool opened = open(monitor);
+        if (!opened) _launchWatch.Drop(opening);
+        return opened;
+    }
 
     public void Start()
     {
@@ -1484,6 +1519,77 @@ internal sealed class ShellHost : IDisposable
         foreach (var bar in _bars) bar.RefreshApps();
     }
 
+    // ------------------------------------------------------------------ pinned tiles, monitor by monitor
+    //
+    // While startMenu.pinsPerMonitor is on, the start menu shows on each monitor the tiles chosen for it. A monitor
+    // shows them all until one is switched off there. The menu works out which show each time it opens.
+
+    /// <summary>The name Windows gives a monitor ("\\.\DISPLAY1"), whether a bar is on it or not.</summary>
+    public string? MonitorName(IntPtr monitor) =>
+        _bars.FirstOrDefault(bar => bar.Monitor == monitor)?.Device
+        ?? AppBarScreen.FromAllScreens().FirstOrDefault(screen => screen.HMonitor == monitor)?.DeviceName;
+
+    /// <summary>The pins whose tiles the start menu shows on a monitor; null when it shows all of them.</summary>
+    public HashSet<string>? StartPinsShownOn(string? device)
+    {
+        if (!Settings.Current.StartMenu.PinsPerMonitor || string.IsNullOrEmpty(device)) return null;
+        return Settings.Current.Taskbar.ForMonitor(device)?.StartPins is { } chosen
+            ? new HashSet<string>(chosen, StringComparer.OrdinalIgnoreCase)
+            : null;
+    }
+
+    /// <summary>
+    /// Shows a pinned tile in the start menu on one monitor, or takes it off there; a folder goes with all its apps.
+    /// From then on that monitor shows only the tiles chosen for it: the ones it showed, with this one added or left out.
+    /// </summary>
+    public void ShowStartTileOn(string? device, IStartTile tile, bool show)
+    {
+        if (string.IsNullOrEmpty(device)) return;
+        var shown = StartPinsShownOn(device);
+        var paths = new HashSet<string>(PinStore.PathsOf(tile), StringComparer.OrdinalIgnoreCase);
+        // In the order they are pinned, as the settings file lists them.
+        var chosen = Pins.StartPins.Select(pin => pin.Path)
+            .Where(path => paths.Contains(path) ? show : shown == null || shown.Contains(path)).ToList();
+        Settings.Current.Taskbar.EnsureMonitor(device).StartPins = chosen;
+        SaveSettings();
+        Log.Info($"Start menu on {TaskbarSettings.MonitorKey(device)}: {chosen.Count} pinned apps chosen");
+    }
+
+    /// <summary>The start menu shows every pinned tile on this monitor again, those pinned later too.</summary>
+    public void ShowAllStartTilesOn(string? device)
+    {
+        if (string.IsNullOrEmpty(device) || Settings.Current.Taskbar.ForMonitor(device) is not { StartPins: not null } monitor) return;
+        monitor.StartPins = null;
+        SaveSettings();
+        Log.Info($"Start menu on {TaskbarSettings.MonitorKey(device)}: every pinned app");
+    }
+
+    /// <summary>
+    /// Switches choosing the start menu's tiles for each monitor on or off from the menu, as the settings page does; the
+    /// settings window reads it again when it next comes forward. Each monitor gets back what was chosen for it before.
+    /// <paramref name="startFromAllOn"/>, a monitor a tile was just chosen on while every monitor showed them all, starts
+    /// from every tile instead, as it showed them.
+    /// </summary>
+    public void SetStartPinsPerMonitor(bool on, string? startFromAllOn = null)
+    {
+        var start = Settings.Current.StartMenu;
+        if (start.PinsPerMonitor == on) return;
+        start.PinsPerMonitor = on;
+        if (on && !string.IsNullOrEmpty(startFromAllOn) && Settings.Current.Taskbar.ForMonitor(startFromAllOn) is { } monitor)
+        {
+            monitor.StartPins = null;
+        }
+        SaveSettings();
+        Log.Info($"Start menu: pinned apps chosen for each monitor {(on ? "on" : "off")}, from the menu");
+    }
+
+    /// <summary>An app pinned in the start menu on a monitor shows there, whichever tiles were chosen for it before.</summary>
+    public void ShowNewStartPinOn(string? device, PinnedItem? pin)
+    {
+        if (pin == null || StartPinsShownOn(device) is not { } shown || shown.Contains(pin.Path)) return;
+        ShowStartTileOn(device, pin, true);
+    }
+
     /// <summary>
     /// The same as Win+D: puts every window away to show the desktop, and brings them back the next time.
     /// </summary>
@@ -1611,6 +1717,16 @@ internal sealed class ShellHost : IDisposable
             bar.RefreshSearchButton();
         }
         Log.Info("Search button: " + (show ? "shown" : "hidden"));
+    }
+
+    /// <summary>Whether an app opened from a bar or the start menu opens on that monitor. Asked at each click.</summary>
+    public void SetOpenOnClickedMonitor(bool on)
+    {
+        Settings.Current.Taskbar.OpenOnClickedMonitor = on;
+        SaveSettings();
+        // Off from now: apps opened in the last half minute are not watched for any more either.
+        if (!on) _launchWatch.Stop();
+        Log.Info("Apps open on the monitor they are clicked on: " + (on ? "yes" : "no"));
     }
 
     /// <summary>What the search button opens: ClearStart's menu, or Windows Search. Asked at each click.</summary>
@@ -1781,6 +1897,7 @@ internal sealed class ShellHost : IDisposable
             _screenTimer.Stop();
             _wakeTimer.Stop();
             _roomWatch.Stop();
+            _launchWatch.Stop();
             _explorerTimer.Stop();
             _trayTimer.Stop();
             _menuAfterSettings?.Stop();
