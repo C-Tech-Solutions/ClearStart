@@ -36,18 +36,27 @@ public sealed class TileGrid : Panel
     /// <summary>How many medium tiles' places across the shown tiles reach, as last measured; 0 with none shown.</summary>
     internal int UsedColumns { get; private set; }
 
-    /// <summary>Raised, bubbling, when a measure finds the tiles taking more or less room across or down than before.</summary>
+    /// <summary>
+    /// Raised, bubbling, when a measure finds the tiles taking more or less room across or down than before, or a tile
+    /// drawn smaller than its size where none was, or the other way round: a tile made wide where only one fits across.
+    /// </summary>
     public static readonly RoutedEvent ExtentChangedEvent = EventManager.RegisterRoutedEvent(
         "ExtentChanged", RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(TileGrid));
 
     private Size _extent;
 
+    private bool _drawnSmaller;
+
     protected override Size MeasureOverride(Size available)
     {
         var places = Places(available.Width);
+        bool drawnSmaller = false;
         for (int i = 0; i < places.Length; i++)
         {
-            InternalChildren[i].SetValue(ShownProperty, Drawn(GetSize(InternalChildren[i]), Columns));
+            var child = InternalChildren[i];
+            var drawn = Drawn(GetSize(child), Columns);
+            child.SetValue(ShownProperty, drawn);
+            drawnSmaller |= child.Visibility != Visibility.Collapsed && drawn != GetSize(child);
         }
         var extent = new Size();
         for (int i = 0; i < places.Length; i++)
@@ -57,9 +66,9 @@ public sealed class TileGrid : Panel
             extent.Height = Math.Max(extent.Height, places[i].Bottom);
         }
         UsedColumns = (int)Math.Ceiling(extent.Width / CellWidth);
-        if (extent != _extent)
+        if (extent != _extent || drawnSmaller != _drawnSmaller)
         {
-            _extent = extent;
+            (_extent, _drawnSmaller) = (extent, drawnSmaller);
             RaiseEvent(new RoutedEventArgs(ExtentChangedEvent, this));
         }
         return extent;

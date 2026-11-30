@@ -164,39 +164,51 @@ internal static partial class SelfTest
                     + $"not {twoPlaces.Height:0.#}");
             }
 
-            // In an open menu: a tile made wide takes a third place across but no more rows, so only the width can tell
-            // the menu to fit again; then pinning more tiles starts more rows.
+            // In an open menu, sized as fitted as the menu's window is: the only tile, made wide, is still drawn medium in
+            // a menu one tile wide, so nothing it shows changes, but it must ask the menu to fit again; a tile made wide
+            // beside another takes a third place across but no more rows; then pinning more tiles starts more rows.
             (settings.PinScale, settings.ShowPlaces) = (100, false);
-            Pin(2);
+            Pin(1);
             var open = new StartMenuView(host, () => { }) { Width = width, Height = full };
             var onStage = new Stage(open, width + 40, full + 40);
             try
             {
                 await Task.Delay(300);
-                open.FittedSize(width, full);
-                int asked = 0;
-                open.FitChanged += () => asked++;
-                host.Pins.Resize(host.Pins.Start[0], TileSize.Wide);
-                await Task.Delay(300);
-                var widened = open.FittedSize(width, full);
-                steps.Add($"a tile made wide in an open menu: asked to fit {asked} time(s); then {widened.Width:0.#} wide");
-                if (asked == 0) errors.Add("Menu fit: a tile made wide in an open menu did not ask it to fit again");
-                if (Math.Abs(widened.Width - (width - 100)) > 0.5)
+                Size Refit()
                 {
-                    errors.Add($"Menu fit: with a wide tile and a medium one the menu should be {width - 100} wide, not {widened.Width:0.#}");
+                    // The menu's window gives it no size of its own, so fitting can try it bigger than it is now.
+                    (open.Width, open.Height) = (double.NaN, double.NaN);
+                    var size = open.FittedSize(width, full);
+                    (open.Width, open.Height) = (size.Width, size.Height);
+                    open.UpdateLayout();
+                    return size;
                 }
 
-                asked = 0;
-                Pin(17);
-                await Task.Delay(300);
-                var grown = open.FittedSize(width, full);
-                steps.Add($"17 tiles pinned in the open menu: asked to fit {asked} time(s); then {grown.Width:0.#} wide, {grown.Height:0.#} tall");
-                if (asked == 0) errors.Add("Menu fit: tiles pinned in an open menu did not ask it to fit again");
-                if (Math.Abs(grown.Width - width) > 0.5 || Math.Abs(grown.Height - five.Height) > 0.5)
+                int asked = 0;
+                open.FitChanged += () => asked++;
+                async Task<Size> AfterAsync(string what, Action change, double wide, double? tall = null)
                 {
-                    errors.Add($"Menu fit: with 17 tiles the menu should be {width} wide and {five.Height:0.#} tall, "
-                        + $"not {grown.Width:0.#} by {grown.Height:0.#}");
+                    Refit();
+                    asked = 0;
+                    change();
+                    await Task.Delay(300);
+                    var size = Refit();
+                    steps.Add($"{what}: asked to fit {asked} time(s); then {size.Width:0.#} wide, {size.Height:0.#} tall");
+                    if (asked == 0) errors.Add($"Menu fit: {what} did not ask the menu to fit again");
+                    if (Math.Abs(size.Width - wide) > 0.5 || (tall is { } t && Math.Abs(size.Height - t) > 0.5))
+                    {
+                        errors.Add($"Menu fit: after {what} the menu should be {wide} wide"
+                            + (tall is { } h ? $" and {h:0.#} tall" : "") + $", not {size.Width:0.#} by {size.Height:0.#}");
+                    }
+                    return size;
                 }
+
+                await AfterAsync("the only tile made wide in an open menu", () => host.Pins.Resize(host.Pins.Start[0], TileSize.Wide),
+                    width - 200);
+                Pin(2);
+                await AfterAsync("a tile made wide beside another in an open menu",
+                    () => host.Pins.Resize(host.Pins.Start[0], TileSize.Wide), width - 100);
+                await AfterAsync("17 tiles pinned in the open menu", () => Pin(17), width, five.Height);
             }
             finally
             {
