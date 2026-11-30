@@ -246,10 +246,11 @@ internal static partial class SelfTest
                 // The one on the right: made wide where it is, it pushes nothing down.
                 await AfterAsync("a tile made wide beside another in an open menu",
                     () => host.Pins.Resize(host.Pins.Start[1], TileSize.Wide), width - 100);
-                // An app put in a closed folder: the folder's tile keeps its size, but the folder needs a third place across.
+                // An app put in a closed folder: the folder's tile keeps its size, and its apps open on a tray over the
+                // menu, so the menu is asked to fit and stays one tile wide.
                 Pin(2, folder: 2);
                 await AfterAsync("an app put in a closed folder in an open menu",
-                    () => host.Pins.PinToStart(paths[2], host.Pins.Start.OfType<PinFolder>().First(), -1), width - 100);
+                    () => host.Pins.PinToStart(paths[2], host.Pins.Start.OfType<PinFolder>().First(), -1), width - 300);
                 await AfterAsync("17 tiles pinned in the open menu", () => Pin(17), width, five.Height);
             }
             finally
