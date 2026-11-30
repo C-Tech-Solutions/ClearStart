@@ -23,10 +23,17 @@ It has four parts:
 | **Places** | A column with your name at the top, a list of places you choose, and the settings and power buttons at the bottom. |
 
 All apps, Pinned and Places sit side by side, in the order you choose: see [Layout](#layout).
-The menu is only as tall as its pinned tiles need, up to the height set in
-[Size and look](#size-and-look): with fewer tiles, or smaller ones, it is shorter. It stays tall
-enough for the places to show without scrolling, and never gets shorter than 420 px, so a search
-still shows a good few results.
+The menu is only as big as its pinned tiles need, up to the width and height set in
+[Size and look](#size-and-look). With fewer tiles across it is narrower: two medium tiles make the
+pinned part two tiles wide, and one tile one. With fewer rows it is shorter. Tile sizes and the
+tile scale count too. The list of apps and the places keep their widths, and with nothing pinned
+the pinned part keeps its full width, for its hint and for apps to be dropped on. The menu stays
+tall enough for the places to show without scrolling, and never gets shorter than 420 px, so a
+search still shows a good few results.
+
+<p align="center">
+  <img src="images/start-menu-few-pins.png" width="600" alt="The start menu with three pinned tiles in one row: the pinned part is three tiles wide and the menu is shorter, with all apps and the places as wide as before">
+</p>
 
 ## Using it
 
@@ -200,7 +207,7 @@ Also on the Start menu page:
 | Setting | What it does |
 | --- | --- |
 | Open with the Windows key | In live mode, the Windows key opens this menu |
-| Width, Height | The menu's width, and the tallest it gets. With fewer pinned tiles it is shorter |
+| Width, Height | The widest and the tallest the menu gets. With fewer pinned tiles across it is narrower, and with fewer rows of them shorter |
 | Pinned tile scale | How big the pinned tiles are drawn, 70% to 150%. Each tile's own size is on its right-click menu |
 | Start menu transparency | 100% is fully see-through, 0% a solid color |
 | Behind the start menu | Clear, blurred or frosted |

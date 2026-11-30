@@ -168,13 +168,16 @@ as each one says:
   their app id and ClearStart none. A test build with that fix was tried by hand, with a desktop
   app from the Microsoft Store and an ordinary one, and both open windows moved to the clicked
   monitor.
-- **The start menu as tall as its pins:** the menu is only as tall as its pinned tiles need, up
-  to the height set in Settings. How many there are, their sizes and the tile scale all count. It
-  stays tall enough for the places to show without scrolling, and never gets shorter than 420 px.
-  It fits again when a tile is pinned, unpinned or resized while it is open, and keeps its height
-  while a folder is open. The self-test fits menus with two to six rows of tiles, a large tile,
-  tiles drawn bigger and the places, and checks that a tile pinned in an open menu asks it to fit
-  again. It has not been tried on a real desktop yet.
+- **The start menu as big as its pins:** the menu is only as wide and as tall as its pinned tiles
+  need, up to the size set in Settings. Across, it loses the columns of tile places no tile
+  reaches, so two medium tiles make the pinned part two tiles wide; the list of apps and the
+  places keep their widths, and with nothing pinned the pinned part keeps its full width. Down,
+  it is as tall as the rows of tiles need. How many tiles there are, their sizes and the tile
+  scale all count. It stays tall enough for the places to show without scrolling, and never gets
+  shorter than 420 px. It fits again when a tile is pinned, unpinned or resized while it is open,
+  and keeps its size while a folder is open. The self-test fits menus with one tile to six rows
+  of them, a large tile, tiles drawn bigger and the places, and checks that a tile made wide and
+  tiles pinned in an open menu ask it to fit again. It has not been tried on a real desktop yet.
 - **The start menu's layout:** all apps, the pinned tiles and the places can each go on the left,
   in the middle or on the right, the search box can go below them, and the list of apps has a width
   of its own, under **Settings → Start menu → Layout**. The self-test reads the new settings and

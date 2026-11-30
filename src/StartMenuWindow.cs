@@ -210,8 +210,8 @@ internal sealed class StartMenuWindow : Window
     /// <summary>
     /// Sizes the menu for the monitor's scale and puts it against the taskbar, whichever edge that is on,
     /// and near the Start button: at the bar's corner or far end if the button is there, otherwise in the
-    /// middle (or at the start of a bar whose buttons are not centred). It is as wide as the settings say, and as
-    /// tall as they say at most: no taller than its pins and places need (see <see cref="StartMenuView.FittedHeight"/>).
+    /// middle (or at the start of a bar whose buttons are not centred). It is as wide and as tall as the settings say
+    /// at most: no bigger than its pins and places need (see <see cref="StartMenuView.FittedSize"/>).
     /// </summary>
     private void Place(IntPtr monitor)
     {
@@ -223,8 +223,10 @@ internal sealed class StartMenuWindow : Window
         int width = Math.Min((int)Math.Round(settings.StartMenu.Width * scale), work.Width - 2 * margin);
         int height = Math.Min((int)Math.Round(settings.StartMenu.Height * scale), work.Height - 2 * margin);
         if (width <= 0 || height <= 0) return;
-        // Rounded up, so the last row of tiles is never cut short by part of a pixel.
-        height = Math.Min(height, (int)Math.Ceiling(_view.FittedHeight(width / scale, height / scale) * scale));
+        // Rounded up, so the tiles are never cut short by part of a pixel.
+        var fitted = _view.FittedSize(width / scale, height / scale);
+        width = Math.Min(width, (int)Math.Ceiling(fitted.Width * scale));
+        height = Math.Min(height, (int)Math.Ceiling(fitted.Height * scale));
 
         var edge = _host.BarEdgeOn(monitor);
         var button = settings.Taskbar.StartButtonFor(_host.DeviceOf(monitor));

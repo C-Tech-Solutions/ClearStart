@@ -545,11 +545,12 @@ internal sealed partial class SettingsView : UserControl
             Toggle(() => StartMenu.TakeOverWinKey, value => StartMenu.TakeOverWinKey = value, SettingsChange.StartMenu)));
 
         page.Children.Add(Group("Size"));
-        page.Children.Add(Row("Width", null,
+        page.Children.Add(Row("Width",
+            "The widest the menu gets. With fewer pinned tiles across it is narrower, as wide as they need",
             SliderWith(640, 1800, 20, () => StartMenu.Width, value => StartMenu.Width = (int)value,
                 value => $"{value:0} px", SettingsChange.StartMenu)));
         page.Children.Add(Row("Height",
-            "The tallest the menu gets. With fewer pinned tiles it is shorter, as tall as they and the places need",
+            "The tallest the menu gets. With fewer rows of pinned tiles it is shorter, as tall as they and the places need",
             SliderWith(420, 1400, 20, () => StartMenu.Height, value => StartMenu.Height = (int)value,
                 value => $"{value:0} px", SettingsChange.StartMenu)));
         page.Children.Add(Row("Pinned tile scale",

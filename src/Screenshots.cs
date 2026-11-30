@@ -130,12 +130,13 @@ internal static partial class SelfTest
                 }
             }
 
-            // The menu as tall as it opens: no taller than its pins and places need (see StartMenuWindow.Place).
+            // The menu as big as it opens: no wider or taller than its pins and places need (see StartMenuWindow.Place).
             // On a stage of its own, the stage shrinks with it.
             void Fit(StartMenuView menu, Stage? stage = null)
             {
-                menu.Height = menu.FittedHeight(menu.Width, menu.Height);
-                stage?.Resize(menu.Width + 40, menu.Height + 40);
+                var size = menu.FittedSize(menu.Width, menu.Height);
+                (menu.Width, menu.Height) = (size.Width, size.Height);
+                stage?.Resize(size.Width + 40, size.Height + 40);
             }
 
             // A whole desktop: a bar on one edge and, if asked, the start menu open where it really opens
@@ -358,6 +359,30 @@ internal static partial class SelfTest
                     stage.Close();
                     menu.Detach();
                     start.TileSizes = before;
+                    host.Pins.ReloadStart();
+                }
+            });
+
+            // Only three apps pinned: the menu as narrow and short as they need. Made in memory only, and the pins put back after.
+            await Try("start-menu-few-pins.png", async () =>
+            {
+                var start = Settings.Current.StartMenu;
+                var before = start.Pinned?.ToList();
+                start.Pinned = PathsOf(StandInStartPins.Take(3));
+                host.Pins.ReloadStart();
+                var menu = new StartMenuView(host, () => { }) { Width = start.Width, Height = start.Height };
+                var stage = new Stage(menu, start.Width + 40, start.Height + 40);
+                try
+                {
+                    await Task.Delay(2500);
+                    Fit(menu, stage);
+                    stage.Save(File("start-menu-few-pins.png"));
+                }
+                finally
+                {
+                    stage.Close();
+                    menu.Detach();
+                    start.Pinned = before;
                     host.Pins.ReloadStart();
                 }
             });

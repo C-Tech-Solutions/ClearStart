@@ -1,16 +1,20 @@
 using System.IO;
+using System.Windows;
 
 namespace ClearStart;
 
-// The start menu as tall as its pinned tiles need: shorter with fewer of them, up to the height the settings give.
-// Done in memory on menus of its own. The caller puts the pins back as they were; the other settings are put back here.
+// The start menu as big as its pinned tiles need: narrower with fewer of them across, shorter with fewer rows, up to the
+// size the settings give. Done in memory on menus of its own. The caller puts the pins back as they were; the other
+// settings are put back here.
 internal static partial class SelfTest
 {
     /// <summary>
-    /// Fits menus with more and more medium tiles, with a large tile, with the tiles drawn bigger and with the places
-    /// shown. Each must leave no room under both its tiles and its places, show all of them unless it is as tall as the
-    /// settings allow, and be no shorter than <see cref="StartMenuView.ShortestHeight"/>. A tile pinned while the menu
-    /// is open must ask it to fit again.
+    /// Fits menus with one tile and more and more medium tiles, with a large tile, with the tiles drawn bigger and with
+    /// the places shown. Across, each must lose just the columns its tiles do not reach, keep its tiles going across as
+    /// they did, and keep the list of apps and the places as wide as before. Down, each must leave no room under both
+    /// its tiles and its places, show all of them unless it is as tall as the settings allow, and be no shorter than
+    /// <see cref="StartMenuView.ShortestHeight"/>. A tile made wide, and tiles pinned, while the menu is open must ask it
+    /// to fit again.
     /// </summary>
     private static async Task<object> CheckMenuFitsPinsAsync(ShellHost host, string directory, List<string> errors)
     {
@@ -20,7 +24,8 @@ internal static partial class SelfTest
             .Where(path => path.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(24).ToList();
         if (paths.Count < 24) return new { steps, skipped = $"only {paths.Count} app(s) to pin" };
 
-        const int width = 940, full = 640;
+        // Four medium tiles fit across the pins in a menu this wide, and five rows of them in one this tall.
+        const int width = 940, full = 640, appsWidth = 270, placesWidth = 180;
         double shortest = StartMenuView.ShortestHeight;
         var before = (settings.Width, settings.Height, settings.PinScale, settings.ShowPlaces, settings.Places,
             settings.PlacesRowHeight, settings.Order, settings.PlacesSide, settings.AppsWidth, settings.PlacesWidth,
@@ -28,7 +33,7 @@ internal static partial class SelfTest
         try
         {
             (settings.Width, settings.Height, settings.Order, settings.PlacesSide) = (width, full, null, PlacesSide.Right);
-            (settings.AppsWidth, settings.PlacesWidth, settings.SearchBox) = (270, 180, SearchBoxPlace.Top);
+            (settings.AppsWidth, settings.PlacesWidth, settings.SearchBox) = (appsWidth, placesWidth, SearchBoxPlace.Top);
             (settings.Places, settings.PlacesRowHeight, settings.PinsPerMonitor) = (StartMenuSettings.DefaultPlaces(), 36, false);
 
             void Pin(int count, Dictionary<string, TileSize>? sizes = null)
@@ -39,7 +44,11 @@ internal static partial class SelfTest
                 host.Pins.ReloadStart();
             }
 
-            async Task<(double Height, double Pins)> FitAsync(string what, int count, int scale = 100, bool places = false,
+            Dictionary<string, TileSize> FirstIs(TileSize size) => new(StringComparer.OrdinalIgnoreCase) { [paths[0]] = size };
+
+            // across: how many medium tiles should then fit across the pins (0 with none pinned); wide: how wide the menu
+            // should then be.
+            async Task<Size> FitAsync(string what, int count, int across, double wide, int scale = 100, bool places = false,
                 Dictionary<string, TileSize>? sizes = null, string? picture = null)
             {
                 (settings.PinScale, settings.ShowPlaces) = (scale, places);
@@ -49,17 +58,33 @@ internal static partial class SelfTest
                 try
                 {
                     await Task.Delay(300);
-                    double height = view.FittedHeight(width, full);
-                    view.Height = height;
+                    var size = view.FittedSize(width, full);
+                    (view.Width, view.Height) = (size.Width, size.Height);
                     view.UpdateLayout();
                     var (pins, placesLeft) = view.RoomLeft();
-                    steps.Add($"{what}: {height:0.#} tall; {pins:0.#} left under the tiles"
-                        + (places ? $", {placesLeft:0.#} under the places" : ""));
+                    int columns = view.TileColumns();
+                    steps.Add($"{what}: {size.Width:0.#} wide, {columns} tile(s) across; {size.Height:0.#} tall, "
+                        + $"{pins:0.#} left under the tiles" + (places ? $", {placesLeft:0.#} under the places" : ""));
 
-                    bool tallest = height >= full - 0.01, shortestOne = height <= shortest + 0.01;
-                    if (height > full + 0.01 || height < shortest - 0.01)
+                    if (Math.Abs(size.Width - wide) > 0.5) errors.Add($"Menu fit ({what}): {size.Width:0.#} wide, not {wide:0}");
+                    if (columns != across) errors.Add($"Menu fit ({what}): {columns} tile(s) fit across, not {across}");
+                    var apps = view.PartPlace(MenuPart.Apps);
+                    var side = view.PartPlace(MenuPart.Places);
+                    if (Math.Abs(apps.Width - appsWidth) > 0.5 || Math.Abs(side.Width - placesWidth) > 0.5)
                     {
-                        errors.Add($"Menu fit ({what}): {height:0.#} tall, outside {shortest:0} to {full}");
+                        errors.Add($"Menu fit ({what}): the list of apps is {apps.Width:0.#} wide and the places "
+                            + $"{side.Width:0.#}, not {appsWidth} and {placesWidth}");
+                    }
+                    var pinsPart = view.PartPlace(MenuPart.Pinned);
+                    if (view.TilePlaces().Any(tile => !tile.IsEmpty && tile.Right > pinsPart.Right + 0.5))
+                    {
+                        errors.Add($"Menu fit ({what}): a tile reaches past the right of the pins");
+                    }
+
+                    bool tallest = size.Height >= full - 0.01, shortestOne = size.Height <= shortest + 0.01;
+                    if (size.Height > full + 0.01 || size.Height < shortest - 0.01)
+                    {
+                        errors.Add($"Menu fit ({what}): {size.Height:0.#} tall, outside {shortest:0} to {full}");
                     }
                     if (!tallest && pins < -0.5) errors.Add($"Menu fit ({what}): the tiles are cut off by {-pins:0.#}");
                     if (!tallest && placesLeft < -0.5) errors.Add($"Menu fit ({what}): the places scroll by {-placesLeft:0.#}");
@@ -67,14 +92,14 @@ internal static partial class SelfTest
                     {
                         errors.Add($"Menu fit ({what}): {Math.Min(pins, placesLeft):0.#} left under both the tiles and the places");
                     }
-                    // Fitting tries the menu at its full height in the corner; it must end up back in the middle of its stage.
+                    // Fitting tries the menu at its full size in the corner; it must end up back in the middle of its stage.
                     var at = System.Windows.Media.VisualTreeHelper.GetOffset(view);
-                    if (Math.Abs(at.X - 20) > 0.5 || Math.Abs(at.Y - (full + 40 - height) / 2) > 0.5)
+                    if (Math.Abs(at.X - (width + 40 - size.Width) / 2) > 0.5 || Math.Abs(at.Y - (full + 40 - size.Height) / 2) > 0.5)
                     {
                         errors.Add($"Menu fit ({what}): laid out at {at.X:0.#},{at.Y:0.#}, not in the middle of its stage");
                     }
                     if (picture != null) stage.Save(Path.Combine(directory, picture));
-                    return (height, pins);
+                    return size;
                 }
                 finally
                 {
@@ -83,20 +108,25 @@ internal static partial class SelfTest
                 }
             }
 
-            var none = await FitAsync("nothing pinned", 0);
-            var eight = await FitAsync("8 medium tiles, two rows", 8);
-            var four = await FitAsync("16 medium tiles, four rows", 16, picture: "startmenu-fit-four-rows.png");
-            var five = await FitAsync("20 medium tiles, five rows", 20);
-            var six = await FitAsync("24 medium tiles, six rows", 24);
-            var large = await FitAsync("a large tile and 12 medium ones, four rows", 13,
-                sizes: new Dictionary<string, TileSize>(StringComparer.OrdinalIgnoreCase) { [paths[0]] = L });
-            var bigger = await FitAsync("8 medium tiles at 130%", 8, scale: 130);
-            var places = await FitAsync("nothing pinned, with the places", 0, places: true, picture: "startmenu-fit-places.png");
+            var none = await FitAsync("nothing pinned", 0, 0, width);
+            await FitAsync("1 medium tile", 1, 1, width - 300);
+            var two = await FitAsync("2 medium tiles", 2, 2, width - 200, picture: "startmenu-fit-two-tiles.png");
+            await FitAsync("a large tile and 1 medium one", 2, 3, width - 100, sizes: FirstIs(TileSize.Large));
+            var eight = await FitAsync("8 medium tiles, two rows", 8, 4, width);
+            var four = await FitAsync("16 medium tiles, four rows", 16, 4, width, picture: "startmenu-fit-four-rows.png");
+            var five = await FitAsync("20 medium tiles, five rows", 20, 4, width);
+            var six = await FitAsync("24 medium tiles, six rows", 24, 4, width);
+            var large = await FitAsync("a large tile and 12 medium ones, four rows", 13, 4, width, sizes: FirstIs(TileSize.Large));
+            // At 130% three medium tiles fit across: two of them leave one place, 130 wide.
+            await FitAsync("2 medium tiles at 130%", 2, 2, width - 130, scale: 130);
+            var bigger = await FitAsync("8 medium tiles at 130%", 8, 3, width, scale: 130);
+            var places = await FitAsync("nothing pinned, with the places", 0, 0, width, places: true, picture: "startmenu-fit-places.png");
+            var twoPlaces = await FitAsync("2 medium tiles, with the places", 2, 2, width - 200, places: true);
 
-            if (Math.Abs(none.Height - shortest) > 0.5 || Math.Abs(eight.Height - shortest) > 0.5)
+            if (Math.Abs(none.Height - shortest) > 0.5 || Math.Abs(two.Height - shortest) > 0.5 || Math.Abs(eight.Height - shortest) > 0.5)
             {
-                errors.Add($"Menu fit: with nothing or two rows pinned the menu should be {shortest:0} tall, "
-                    + $"not {none.Height:0.#} and {eight.Height:0.#}");
+                errors.Add($"Menu fit: with nothing, one row or two rows pinned the menu should be {shortest:0} tall, "
+                    + $"not {none.Height:0.#}, {two.Height:0.#} and {eight.Height:0.#}");
             }
             if (four.Height <= shortest + 0.5) errors.Add($"Menu fit: four rows of tiles should make the menu taller than {shortest:0}");
             if (Math.Abs(five.Height - four.Height - TileGrid.CellHeight) > 1)
@@ -104,32 +134,52 @@ internal static partial class SelfTest
                 errors.Add($"Menu fit: a fifth row should add {TileGrid.CellHeight:0}, not {five.Height - four.Height:0.#}");
             }
             if (five.Height >= full - 0.5) errors.Add($"Menu fit: five rows of medium tiles should fit under {full}");
-            if (Math.Abs(six.Height - full) > 0.5 || six.Pins >= 0)
-            {
-                errors.Add($"Menu fit: six rows should make the menu {full} tall with the tiles scrolling, "
-                    + $"not {six.Height:0.#} with {six.Pins:0.#} left");
-            }
+            if (Math.Abs(six.Height - full) > 0.5) errors.Add($"Menu fit: six rows should make the menu {full} tall, not {six.Height:0.#}");
             if (Math.Abs(large.Height - four.Height) > 0.5)
             {
                 errors.Add($"Menu fit: a large tile should take four tiles' room ({four.Height:0.#}), not {large.Height:0.#}");
             }
             if (bigger.Height <= eight.Height + 0.5) errors.Add("Menu fit: tiles drawn bigger should make the menu taller");
             if (places.Height <= shortest + 0.5) errors.Add($"Menu fit: the places should keep the menu taller than {shortest:0}");
+            if (Math.Abs(twoPlaces.Height - places.Height) > 0.5)
+            {
+                errors.Add($"Menu fit: two tiles with the places should be as tall as the places need ({places.Height:0.#}), "
+                    + $"not {twoPlaces.Height:0.#}");
+            }
 
-            // A tile pinned in an open menu, starting a fifth row, asks the menu to fit again.
+            // In an open menu: a tile made wide takes a third place across but no more rows, so only the width can tell
+            // the menu to fit again; then pinning more tiles starts more rows.
             (settings.PinScale, settings.ShowPlaces) = (100, false);
-            Pin(16);
+            Pin(2);
             var open = new StartMenuView(host, () => { }) { Width = width, Height = full };
             var onStage = new Stage(open, width + 40, full + 40);
             try
             {
                 await Task.Delay(300);
+                open.FittedSize(width, full);
                 int asked = 0;
                 open.FitChanged += () => asked++;
+                host.Pins.Resize(host.Pins.Start[0], TileSize.Wide);
+                await Task.Delay(300);
+                var widened = open.FittedSize(width, full);
+                steps.Add($"a tile made wide in an open menu: asked to fit {asked} time(s); then {widened.Width:0.#} wide");
+                if (asked == 0) errors.Add("Menu fit: a tile made wide in an open menu did not ask it to fit again");
+                if (Math.Abs(widened.Width - (width - 100)) > 0.5)
+                {
+                    errors.Add($"Menu fit: with a wide tile and a medium one the menu should be {width - 100} wide, not {widened.Width:0.#}");
+                }
+
+                asked = 0;
                 Pin(17);
                 await Task.Delay(300);
-                steps.Add($"a 17th tile pinned in an open menu: asked to fit {asked} time(s)");
-                if (asked == 0) errors.Add("Menu fit: a tile pinned in an open menu, starting a fifth row, did not ask it to fit again");
+                var grown = open.FittedSize(width, full);
+                steps.Add($"17 tiles pinned in the open menu: asked to fit {asked} time(s); then {grown.Width:0.#} wide, {grown.Height:0.#} tall");
+                if (asked == 0) errors.Add("Menu fit: tiles pinned in an open menu did not ask it to fit again");
+                if (Math.Abs(grown.Width - width) > 0.5 || Math.Abs(grown.Height - five.Height) > 0.5)
+                {
+                    errors.Add($"Menu fit: with 17 tiles the menu should be {width} wide and {five.Height:0.#} tall, "
+                        + $"not {grown.Width:0.#} by {grown.Height:0.#}");
+                }
             }
             finally
             {

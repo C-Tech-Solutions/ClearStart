@@ -72,12 +72,12 @@ public partial class StartMenuView : UserControl
         UserName.Text = host.UserName;
         ArrangeParts(settings);
         // On a screen narrower than the menu is set to be, the menu is narrower too: its parts are sized again for
-        // the width it gets.
-        SizeChanged += (_, e) => { if (e.WidthChanged) SizeParts(settings, e.NewSize.Width); };
+        // the width it gets. Once the menu has been fitted to its pins, FittedSize sizes them for the room it had.
+        SizeChanged += (_, e) => { if (e.WidthChanged && double.IsNaN(_fittedIn)) SizeParts(settings, e.NewSize.Width); };
         ArrangePlaces(settings);
         ScalePins(settings.PinScale);
-        // The pins took more or less room: the menu fits them again (see FittedHeight).
-        PinCard.SizeChanged += (_, e) => { if (e.HeightChanged) FitChanged?.Invoke(); };
+        // The pins take more or less room, across or down: the menu fits them again (see FittedSize).
+        PinList.AddHandler(TileGrid.ExtentChangedEvent, new RoutedEventHandler((_, _) => FitChanged?.Invoke()));
 
         CollectionChangedEventManager.AddHandler(host.Pins.Start, Pins_Changed);
         // A pin moved into a folder that was not shown here brings the folder with it, once the move is done.
@@ -120,21 +120,58 @@ public partial class StartMenuView : UserControl
     /// <summary>While a folder is open the menu keeps its height; closing the folder fits the menu to its pins again.</summary>
     internal bool HoldsHeight => _openFolder != null;
 
+    /// <summary>The width the menu was last fitted in (see <see cref="FittedSize"/>); NaN until it is first fitted.</summary>
+    private double _fittedIn = double.NaN;
+
     /// <summary>
-    /// How tall the menu needs to be at this width, at most <paramref name="height"/>: tall enough for its pinned tiles
-    /// with no room left under them, and for its places without scrolling, but never shorter than
-    /// <see cref="ShortestHeight"/>. More tiles, bigger ones or a bigger tile scale need more. Lays the menu out at
-    /// <paramref name="height"/> to see, then has its parent lay it out again where and as big as it really is.
+    /// How big the menu needs to be, at most <paramref name="width"/> by <paramref name="height"/>.
+    /// <para>Across, it loses the columns of tile places that no shown tile reaches, so two medium tiles make the pins
+    /// two tiles wide and one tile one. With none shown it keeps the whole width, for the hint and for apps to be dropped
+    /// on. The list of apps and the places keep the widths they have in the whole width.</para>
+    /// <para>Down, it is tall enough for its pinned tiles with no room left under them, and for its places without
+    /// scrolling, but never shorter than <see cref="ShortestHeight"/>.</para>
+    /// More tiles, bigger ones or a bigger tile scale need more room. Lays the menu out in the room it is given to see,
+    /// then has its parent lay it out again where and as big as it really is.
     /// </summary>
-    internal double FittedHeight(double width, double height)
+    internal Size FittedSize(double width, double height)
     {
-        var size = new Size(width, height);
-        Measure(size);
-        Arrange(new Rect(size));
+        _fittedIn = width;
+        SizeParts(Settings.Current.StartMenu, width);
+        LayOut(width);
+        double across = width;
+        if (PinGrid is { UsedColumns: > 0 } grid && grid.Columns > grid.UsedColumns)
+        {
+            // Whole places only, rounded down, so the tiles still go across as they did and the room to spare stays.
+            across -= Math.Floor((grid.Columns - grid.UsedColumns) * TileGrid.CellWidth * _pinScale);
+            LayOut(across);
+        }
         var (pins, places) = RoomLeft();
         // Otherwise the menu could stay at the corner and size it was tried at, when nothing else changes.
         (VisualTreeHelper.GetParent(this) as UIElement)?.InvalidateMeasure();
-        return Math.Max(height - Math.Max(0, Math.Min(pins, places)), Math.Min(ShortestHeight, height));
+        return new Size(across, Math.Max(height - Math.Max(0, Math.Min(pins, places)), Math.Min(ShortestHeight, height)));
+
+        void LayOut(double wide)
+        {
+            var size = new Size(wide, height);
+            Measure(size);
+            Arrange(new Rect(size));
+        }
+    }
+
+    /// <summary>The panel the pinned tiles are laid out on; null until the menu has been laid out.</summary>
+    private TileGrid? PinGrid => _pinGrid ??= Below<TileGrid>(PinList);
+
+    private TileGrid? _pinGrid;
+
+    /// <summary>The first <typeparamref name="T"/> under <paramref name="root"/>, looking down one branch after another.</summary>
+    private static T? Below<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if ((child as T ?? Below<T>(child)) is { } found) return found;
+        }
+        return null;
     }
 
     /// <summary>
@@ -1157,9 +1194,12 @@ public partial class StartMenuView : UserControl
     /// </summary>
     private void ScalePins(int percent)
     {
-        double scale = Math.Clamp(percent, 70, 150) / 100.0;
+        double scale = _pinScale = Math.Clamp(percent, 70, 150) / 100.0;
         PinList.LayoutTransform = scale == 1 ? Transform.Identity : new ScaleTransform(scale, scale);
     }
+
+    /// <summary>How big the pinned tiles are drawn, 1 being the usual size (see <see cref="ScalePins"/>).</summary>
+    private double _pinScale = 1;
 
     /// <summary>Lists the places again, after the list changed.</summary>
     private void ShowPlaces()

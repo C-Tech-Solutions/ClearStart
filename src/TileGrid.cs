@@ -33,6 +33,15 @@ public sealed class TileGrid : Panel
     /// <summary>How many medium tiles fit across, as last measured.</summary>
     internal int Columns { get; private set; } = 4;
 
+    /// <summary>How many medium tiles' places across the shown tiles reach, as last measured; 0 with none shown.</summary>
+    internal int UsedColumns { get; private set; }
+
+    /// <summary>Raised, bubbling, when a measure finds the tiles taking more or less room across or down than before.</summary>
+    public static readonly RoutedEvent ExtentChangedEvent = EventManager.RegisterRoutedEvent(
+        "ExtentChanged", RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(TileGrid));
+
+    private Size _extent;
+
     protected override Size MeasureOverride(Size available)
     {
         var places = Places(available.Width);
@@ -46,6 +55,12 @@ public sealed class TileGrid : Panel
             InternalChildren[i].Measure(places[i].Size);
             extent.Width = Math.Max(extent.Width, places[i].Right);
             extent.Height = Math.Max(extent.Height, places[i].Bottom);
+        }
+        UsedColumns = (int)Math.Ceiling(extent.Width / CellWidth);
+        if (extent != _extent)
+        {
+            _extent = extent;
+            RaiseEvent(new RoutedEventArgs(ExtentChangedEvent, this));
         }
         return extent;
     }
