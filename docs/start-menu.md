@@ -27,8 +27,8 @@ The menu is only as big as its pinned tiles need, up to the width and height set
 look](#size-and-look). The pinned part is as wide as the columns the tiles are in and as tall as
 the rows they fill: two medium tiles side by side make it two tiles wide, and tiles in one column
 make it one tile wide (see [Arranging the tiles](#arranging-the-tiles)). Tile sizes and the tile
-scale count too. A folder's tile takes one place, but the menu keeps room for as many tiles across
-as the folder's apps fill, since an open folder shows in the same place. The list of apps and the
+scale count too. A folder's tile takes one place, and an open folder's tray goes over the menu,
+so the menu needs no room for it. The list of apps and the
 places keep their widths, and with nothing pinned the pinned part keeps its full width, for its
 hint and for apps to be dropped on. The menu stays tall enough for the places to show without
 scrolling, and never gets shorter than 420 px, so a search still shows a good few results.

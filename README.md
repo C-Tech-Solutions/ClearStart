@@ -33,6 +33,12 @@ its failure recovery still needs desktop testing.
 > Windows taskbar and hides nothing, and **live mode**, where ClearStart takes the Windows
 > taskbar's place. Start with the preview. [Where it stands](docs/status.md) has the full list.
 
+Version 0.18.0 fits the start menu to its pins and lets each monitor have its own. The menu is
+only as wide and as tall as its pinned tiles need. The tiles sit on a grid and stay where they are
+dropped: a tile dropped between two others bumps the rest along. A folder opens as a tray over the
+menu. The pinned apps can be chosen for each monitor, and an app opened from a bar or the start
+menu opens on that monitor; an app that keeps to one window brings its open window there. Each of
+these was tried by hand with a test build, the grid and the folder tray on a laptop and a desktop.
 Version 0.17.0 lets the start menu be re-arranged, under **Settings → Start menu → Layout**: all
 apps, the pinned tiles and the places can go in any order, the search box can go above or below
 them, and the list of apps has a width of its own. The parts can be dragged in a drawing of the
