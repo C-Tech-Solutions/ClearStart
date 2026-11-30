@@ -174,11 +174,15 @@ as each one says:
   places keep their widths, and with nothing pinned the pinned part keeps its full width. Down, it
   is as tall as the rows of tiles need. How many tiles there are, their sizes and the tile scale
   all count. It stays tall enough for the places to show without scrolling, and never gets shorter
-  than 420 px. It fits again when a tile is pinned, unpinned or resized while it is open, and
-  keeps its size while a folder is open; a folder keeps room for as many tiles across as its apps
-  fill. The self-test fits menus with one tile to six rows of them, a large tile, tiles drawn
-  bigger, the places and a folder, and checks that a tile made wide and tiles pinned in an open
-  menu ask it to fit again. It has not been tried on a real desktop yet.
+  than 420 px. It fits again when a tile is pinned, unpinned, moved or resized while it is open,
+  and keeps its size while a folder is open; a folder keeps room for as many tiles across as its
+  apps fill. The tiles sit on a grid and stay where they are dropped: the tiles in the way move
+  down, and rows and columns left empty close up, so tiles in one column make a menu one tile
+  wide. Dragging near the right or bottom edge offers a spare column or row. The self-test fits
+  menus with one tile to six rows of them, a large tile, tiles drawn bigger, the places, a folder,
+  tiles in one column and a column left empty; it drops tiles in empty places, where others are and
+  where they already are, resizes them, and checks that a tile made wide and tiles pinned in an
+  open menu ask it to fit again. It has not been tried on a real desktop yet.
 - **The start menu's layout:** all apps, the pinned tiles and the places can each go on the left,
   in the middle or on the right, the search box can go below them, and the list of apps has a width
   of its own, under **Settings → Start menu → Layout**. The self-test reads the new settings and
