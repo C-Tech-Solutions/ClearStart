@@ -23,13 +23,14 @@ It has four parts:
 | **Places** | A column with your name at the top, a list of places you choose, and the settings and power buttons at the bottom. |
 
 All apps, Pinned and Places sit side by side, in the order you choose: see [Layout](#layout).
-The menu is only as big as its pinned tiles need, up to the width and height set in
-[Size and look](#size-and-look). With fewer tiles across it is narrower: two medium tiles make the
-pinned part two tiles wide, and one tile one. With fewer rows it is shorter. Tile sizes and the
-tile scale count too. The list of apps and the places keep their widths, and with nothing pinned
-the pinned part keeps its full width, for its hint and for apps to be dropped on. The menu stays
-tall enough for the places to show without scrolling, and never gets shorter than 420 px, so a
-search still shows a good few results.
+The menu is only as big as its pinned tiles need, up to the width and height set in [Size and
+look](#size-and-look). With fewer tiles across it is narrower: two medium tiles make the pinned
+part two tiles wide, and one tile one. With fewer rows it is shorter. Tile sizes and the tile
+scale count too. A folder's tile takes one place, but the menu keeps room for as many tiles across
+as the folder's apps fill, since an open folder shows in the same place. The list of apps and the
+places keep their widths, and with nothing pinned the pinned part keeps its full width, for its
+hint and for apps to be dropped on. The menu stays tall enough for the places to show without
+scrolling, and never gets shorter than 420 px, so a search still shows a good few results.
 
 <p align="center">
   <img src="images/start-menu-few-pins.png" width="600" alt="The start menu with three pinned tiles in one row: the pinned part is three tiles wide and the menu is shorter, with all apps and the places as wide as before">

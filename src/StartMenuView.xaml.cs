@@ -126,8 +126,9 @@ public partial class StartMenuView : UserControl
     /// <summary>
     /// How big the menu needs to be, at most <paramref name="width"/> by <paramref name="height"/>.
     /// <para>Across, it loses the columns of tile places that no shown tile reaches, so two medium tiles make the pins
-    /// two tiles wide and one tile one. With none shown it keeps the whole width, for the hint and for apps to be dropped
-    /// on. The list of apps and the places keep the widths they have in the whole width.</para>
+    /// two tiles wide and one tile one. A folder counts as wide as its apps go when it is open. With none shown it keeps
+    /// the whole width, for the hint and for apps to be dropped on. The list of apps and the places keep the widths they
+    /// have in the whole width.</para>
     /// <para>Down, it is tall enough for its pinned tiles with no room left under them, and for its places without
     /// scrolling, but never shorter than <see cref="ShortestHeight"/>.</para>
     /// More tiles, bigger ones or a bigger tile scale need more room. Lays the menu out in the room it is given to see,
@@ -141,9 +142,11 @@ public partial class StartMenuView : UserControl
         double across = width;
         if (PinGrid is { UsedColumns: > 0 } grid && grid.Columns > grid.UsedColumns)
         {
+            // A folder opens in the pins' place, which keeps its size: it keeps the columns the folder's apps fill.
+            int keep = Math.Max(grid.UsedColumns, FolderColumns(grid.Columns));
             // Whole places only, rounded down, so the tiles still go across as they did and the room to spare stays.
-            across -= Math.Floor((grid.Columns - grid.UsedColumns) * TileGrid.CellWidth * _pinScale);
-            LayOut(across);
+            across -= Math.Floor((grid.Columns - keep) * TileGrid.CellWidth * _pinScale);
+            if (keep < grid.Columns) LayOut(across);
         }
         var (pins, places) = RoomLeft();
         // Otherwise the menu could stay at the corner and size it was tried at, when nothing else changes.
@@ -157,6 +160,11 @@ public partial class StartMenuView : UserControl
             Arrange(new Rect(size));
         }
     }
+
+    /// <summary>How many medium tiles' places across the apps in the widest folder shown fill, with <paramref name="columns"/> across.</summary>
+    private int FolderColumns(int columns) => _host.Pins.Start.OfType<PinFolder>().Where(folder => folder.ShownInMenu)
+        .SelectMany(folder => TileGrid.Place(folder.Items.Select(pin => pin.Size).ToList(), columns))
+        .Select(place => (int)Math.Ceiling(place.Right / TileGrid.CellWidth)).DefaultIfEmpty(0).Max();
 
     /// <summary>The panel the pinned tiles are laid out on; null until the menu has been laid out.</summary>
     private TileGrid? PinGrid => _pinGrid ??= Below<TileGrid>(PinList);

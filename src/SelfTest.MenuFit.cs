@@ -10,8 +10,9 @@ internal static partial class SelfTest
 {
     /// <summary>
     /// Fits menus with one tile and more and more medium tiles, with a large tile, with the tiles drawn bigger and with
-    /// the places shown. Across, each must lose just the columns its tiles do not reach, keep its tiles going across as
-    /// they did, and keep the list of apps and the places as wide as before. Down, each must leave no room under both
+    /// the places shown, and with a folder. Across, each must lose just the columns its tiles do not reach, keep its tiles
+    /// going across as they did, and keep the list of apps and the places as wide as before; a folder, opened, must have
+    /// as many columns as its apps fill. Down, each must leave no room under both
     /// its tiles and its places, show all of them unless it is as tall as the settings allow, and be no shorter than
     /// <see cref="StartMenuView.ShortestHeight"/>. A tile made wide, and tiles pinned, while the menu is open must ask it
     /// to fit again.
@@ -36,10 +37,13 @@ internal static partial class SelfTest
             (settings.AppsWidth, settings.PlacesWidth, settings.SearchBox) = (appsWidth, placesWidth, SearchBoxPlace.Top);
             (settings.Places, settings.PlacesRowHeight, settings.PinsPerMonitor) = (StartMenuSettings.DefaultPlaces(), 36, false);
 
-            void Pin(int count, Dictionary<string, TileSize>? sizes = null)
+            // folder: how many of the pins, from the first, are in one folder.
+            void Pin(int count, Dictionary<string, TileSize>? sizes = null, int folder = 0)
             {
                 settings.Pinned = paths.Take(count).ToList();
-                settings.PinFolders = null;
+                settings.PinFolders = folder > 0
+                    ? new List<PinFolderEntry> { new() { Name = "Tools", Items = paths.Take(folder).ToList() } }
+                    : null;
                 settings.TileSizes = sizes;
                 host.Pins.ReloadStart();
             }
@@ -49,10 +53,10 @@ internal static partial class SelfTest
             // across: how many medium tiles should then fit across the pins (0 with none pinned); wide: how wide the menu
             // should then be.
             async Task<Size> FitAsync(string what, int count, int across, double wide, int scale = 100, bool places = false,
-                Dictionary<string, TileSize>? sizes = null, string? picture = null)
+                Dictionary<string, TileSize>? sizes = null, string? picture = null, int folder = 0)
             {
                 (settings.PinScale, settings.ShowPlaces) = (scale, places);
-                Pin(count, sizes);
+                Pin(count, sizes, folder);
                 var view = new StartMenuView(host, () => { }) { Width = width, Height = full };
                 var stage = new Stage(view, width + 40, full + 40);
                 try
@@ -99,6 +103,16 @@ internal static partial class SelfTest
                         errors.Add($"Menu fit ({what}): laid out at {at.X:0.#},{at.Y:0.#}, not in the middle of its stage");
                     }
                     if (picture != null) stage.Save(Path.Combine(directory, picture));
+                    // The menu keeps its size while the folder is open, so the folder needs the room already.
+                    if (folder > 0)
+                    {
+                        view.ShowFolder(host.Pins.Start.OfType<PinFolder>().First());
+                        await Task.Delay(300);
+                        int open = view.TileColumns();
+                        steps.Add($"{what}, open: {open} tile(s) across");
+                        if (open != across) errors.Add($"Menu fit ({what}): the open folder has {open} tile(s) across, not {across}");
+                        view.ShowFolder(null);
+                    }
                     return size;
                 }
                 finally
@@ -122,6 +136,9 @@ internal static partial class SelfTest
             var bigger = await FitAsync("8 medium tiles at 130%", 8, 3, width, scale: 130);
             var places = await FitAsync("nothing pinned, with the places", 0, 0, width, places: true, picture: "startmenu-fit-places.png");
             var twoPlaces = await FitAsync("2 medium tiles, with the places", 2, 2, width - 200, places: true);
+            // A folder's tile takes one place, but open, the folder's apps go as far across as they would as tiles.
+            await FitAsync("a folder of 3 apps, alone", 3, 3, width - 100, folder: 3);
+            await FitAsync("a folder of 6 apps, alone", 6, 4, width, folder: 6);
 
             if (Math.Abs(none.Height - shortest) > 0.5 || Math.Abs(two.Height - shortest) > 0.5 || Math.Abs(eight.Height - shortest) > 0.5)
             {
