@@ -354,8 +354,8 @@ internal sealed class PinStore
     }
 
     /// <summary>
-    /// Pins an app to Start at a spot among the tiles, the tiles in its way moving down. Returns the pin, or null if it
-    /// could not be loaded. An app pinned already stays where it is.
+    /// Pins an app to Start at a spot among the tiles, the tiles in its way bumped along (see <see cref="Put"/>). Returns
+    /// the pin, or null if it could not be loaded. An app pinned already stays where it is.
     /// </summary>
     public PinnedItem? PinToStart(string path, TileSpot at)
     {
@@ -419,8 +419,8 @@ internal sealed class PinStore
     }
 
     /// <summary>
-    /// Puts a tile at a spot among the tiles, out of its folder if it is in one. The tiles in its way move down to make
-    /// room for it, and the columns and rows of places left empty close up.
+    /// Puts a tile at a spot among the tiles, out of its folder if it is in one. The tiles in its way are bumped along to
+    /// make room for it (see <see cref="Put"/>), and the columns and rows of places left empty close up.
     /// </summary>
     public void PlaceAt(IStartTile tile, TileSpot at)
     {
@@ -608,13 +608,107 @@ internal sealed class PinStore
         foreach (var tile in tiles.Where(tile => tile.Spot == null)) tile.Spot = FreeSpot(tile.Size, AfterLast());
     }
 
-    /// <summary>Puts a tile among the tiles at a spot, the others making way, and keeps the change.</summary>
+    /// <summary>
+    /// Puts a tile among the tiles at a spot and keeps the change. A tile in its way is bumped along to the next place,
+    /// in the order the tiles are read, row by row, and one it lands on is bumped in turn, until one finds an empty place:
+    /// back toward where the tile came from, or on toward the end. The way that needs fewer rows, then moves fewer tiles,
+    /// is taken. They wrap within as many places across as the tiles take now, so the pins only widen when the tile put
+    /// there reaches further right.
+    /// </summary>
     private void Put(IStartTile tile, TileSpot at)
     {
+        var from = tile.Spot;
+        int wide = Math.Min(Columns * 2, (Extent().X + 1) / 2 * 2);
         tile.Spot = Fit(at, tile.Size);
-        MakeWay(tile);
+        BumpAlong(tile, from, Math.Max(wide, tile.Spot.Value.X + TileSpot.Footprint(tile.Size).Across));
         CloseUp();
         PersistStart();
+    }
+
+    /// <summary>
+    /// Moves the tiles that <paramref name="put"/> covers, and those they then cover, along the rows (see
+    /// <see cref="Put"/>). <paramref name="from"/> is where it was before; null for one that was not among the tiles.
+    /// </summary>
+    private void BumpAlong(IStartTile put, TileSpot? from, int wide)
+    {
+        var spot = put.Spot!.Value;
+        var others = Placed().Where(tile => !ReferenceEquals(tile, put)).ToList();
+        if (!others.Any(other => Overlap(spot, put.Size, other))) return;
+
+        var on = Bumped(put, others, wide, back: false)!;
+        var back = Bumped(put, others, wide, back: true);
+        var take = on;
+        if (back != null)
+        {
+            var (onRows, onMoved) = Cost(on);
+            var (backRows, backMoved) = Cost(back);
+            // On a tie, the tiles move toward the place the tile left.
+            bool cameFromBefore = from is { } was && (was.Y < spot.Y || (was.Y == spot.Y && was.X < spot.X));
+            if (backRows < onRows || (backRows == onRows
+                    && (backMoved < onMoved || (backMoved == onMoved && cameFromBefore))))
+            {
+                take = back;
+            }
+        }
+        foreach (var (tile, at) in take) tile.Spot = at;
+
+        (int Rows, int Moved) Cost(Dictionary<IStartTile, TileSpot> spots) => (
+            TileSpot.PlacesOf(spots.Select(pair => (pair.Value, pair.Key.Size)).Append((spot, put.Size))).Rows.Length,
+            spots.Count(pair => pair.Key.Spot != pair.Value));
+    }
+
+    /// <summary>
+    /// Where <paramref name="others"/> go with <paramref name="put"/> where it is now: each, in the order they are read
+    /// (<paramref name="back"/>: the other way), stays unless it covers one settled already, and then goes to the first
+    /// spot after it that covers none (<paramref name="back"/>: the last one before it). Null when going back runs out of
+    /// spots before the top left.
+    /// </summary>
+    private static Dictionary<IStartTile, TileSpot>? Bumped(IStartTile put, List<IStartTile> others, int wide, bool back)
+    {
+        var settled = new List<(TileSpot Spot, TileSize Size)> { (put.Spot!.Value, put.Size) };
+        var spots = new Dictionary<IStartTile, TileSpot>();
+        var order = others.OrderBy(tile => tile.Spot!.Value.Y).ThenBy(tile => tile.Spot!.Value.X).ToList();
+        if (back) order.Reverse();
+        foreach (var tile in order)
+        {
+            var spot = tile.Spot!.Value;
+            if (settled.Any(other => Overlap(spot, tile.Size, other.Spot, other.Size)))
+            {
+                if (NextFree(spot, tile.Size, Math.Max(wide, TileSpot.Footprint(tile.Size).Across), back, settled)
+                    is not { } free)
+                {
+                    return null;
+                }
+                spot = free;
+            }
+            settled.Add((spot, tile.Size));
+            spots[tile] = spot;
+        }
+        return spots;
+    }
+
+    /// <summary>
+    /// The first spot after <paramref name="from"/>, row by row within <paramref name="wide"/> halves of a place across,
+    /// where a tile of this size covers none of <paramref name="taken"/>; <paramref name="back"/>: the last one before it,
+    /// or null when there is none.
+    /// </summary>
+    private static TileSpot? NextFree(TileSpot from, TileSize size, int wide, bool back,
+        List<(TileSpot Spot, TileSize Size)> taken)
+    {
+        int step = size == TileSize.Small ? 1 : 2;
+        // The furthest right a tile of this size starts.
+        int last = (wide - TileSpot.Footprint(size).Across) / step * step;
+        int x = from.X / step * step, y = from.Y / step * step;
+        if (back && x > last) x = last + step;
+        while (true)
+        {
+            x += back ? -step : step;
+            if (x > last) (x, y) = (0, y + step);
+            else if (x < 0) (x, y) = (last, y - step);
+            if (y < 0) return null;
+            var spot = new TileSpot(x, y);
+            if (!taken.Any(other => Overlap(spot, size, other.Spot, other.Size))) return spot;
+        }
     }
 
     /// <summary>
@@ -669,17 +763,19 @@ internal sealed class PinStore
         }
     }
 
-    private static bool Overlap(TileSpot spot, TileSize size, IStartTile other)
+    private static bool Overlap(TileSpot spot, TileSize size, IStartTile other) =>
+        other.Spot is { } at && Overlap(spot, size, at, other.Size);
+
+    private static bool Overlap(TileSpot spot, TileSize size, TileSpot at, TileSize otherSize)
     {
-        if (other.Spot is not { } at) return false;
         var (across, down) = TileSpot.Footprint(size);
-        var (otherAcross, otherDown) = TileSpot.Footprint(other.Size);
+        var (otherAcross, otherDown) = TileSpot.Footprint(otherSize);
         return spot.X < at.X + otherAcross && at.X < spot.X + across && spot.Y < at.Y + otherDown && at.Y < spot.Y + down;
     }
 
     /// <summary>
     /// Moves each tile that covers another down below it, row by row from the top. <paramref name="keep"/> stays where it
-    /// is, and the others make way for it.
+    /// is, and the others make way for it. For a tile made bigger, or a folder's apps let out, where it is.
     /// </summary>
     private void MakeWay(IStartTile? keep)
     {

@@ -11,6 +11,15 @@
 
         <BooleanToVisibilityConverter x:Key="ShownToVisibility"/>
 
+        <!-- A tile's cell on a TileGrid: the pins', or an open folder's. -->
+        <Style x:Key="TileCell" TargetType="ContentPresenter">
+            <Setter Property="local:TileGrid.Size" Value="{Binding Size}"/>
+            <!-- Where it sits on the grid; none for an app in a folder. -->
+            <Setter Property="local:TileGrid.Spot" Value="{Binding Spot}"/>
+            <!-- A tile not chosen for this monitor takes no room: see ApplyShown. -->
+            <Setter Property="Visibility" Value="{Binding ShownInMenu, Converter={StaticResource ShownToVisibility}}"/>
+        </Style>
+
         <!-- A row in the app list. Rows never take the keyboard focus, so typing always goes to the search box. -->
         <Style x:Key="AppRow" TargetType="ListBoxItem">
             <Setter Property="Focusable" Value="False"/>
@@ -135,8 +144,8 @@
             </Border>
         </DataTemplate>
 
-        <!-- A folder of pinned apps. A click opens it out of its tile, in place of the pins. Its sizes are an app's,
-             the picture of its apps drawn bigger or smaller. -->
+        <!-- A folder of pinned apps. A click opens it out of its tile, as a tray over the pins. Its sizes are an
+             app's, the picture of its apps drawn bigger or smaller. -->
         <DataTemplate x:Key="FolderTileTemplate">
             <Button x:Name="Tile" Style="{StaticResource FlatButton}" Margin="2" ToolTip="{Binding Name}"
                     Click="Pin_Click" MouseRightButtonUp="Pin_RightClick"
@@ -266,71 +275,31 @@
 
             <!-- Pinned -->
             <DockPanel x:Name="PinsPanel" Grid.Row="1" Grid.Column="1" Margin="14,0,10,0">
-                <Grid DockPanel.Dock="Top">
-                    <TextBlock x:Name="PinsHeader" Style="{StaticResource SectionHeader}" Text="Pinned"/>
-                    <!-- An open folder: the way back to the pins, and the folder's name, which can be changed there.
-                         A tile dropped on the arrow comes out of the folder. As tall as the header it stands in for. -->
-                    <DockPanel x:Name="FolderHeader" Visibility="Collapsed" Height="30" Margin="0,-7,0,1"
-                               VerticalAlignment="Top">
-                        <Button x:Name="FolderBack" Style="{StaticResource FlatButton}" Width="30" Height="30"
-                                ToolTip="Back to the pins" Click="FolderBack_Click" AllowDrop="True"
-                                DragEnter="FolderBack_DragOver" DragOver="FolderBack_DragOver" Drop="FolderBack_Drop">
-                            <TextBlock FontFamily="{StaticResource IconFont}" FontSize="12" Text="&#xE72B;"/>
-                        </Button>
-                        <Border Margin="6,0,0,0" CornerRadius="4" Background="#14FFFFFF" Padding="8,0">
-                            <TextBox x:Name="FolderName" Background="Transparent" BorderThickness="0" MaxLength="60"
-                                     FontWeight="SemiBold" VerticalAlignment="Center" ToolTip="Click to rename the folder"
-                                     Foreground="{DynamicResource ForegroundBrush}" CaretBrush="{DynamicResource ForegroundBrush}"
-                                     SelectionBrush="{StaticResource AccentBrush}" LostKeyboardFocus="FolderName_LostFocus">
-                                <TextBox.Template>
-                                    <ControlTemplate TargetType="TextBox">
-                                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
-                                                      HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
-                                    </ControlTemplate>
-                                </TextBox.Template>
-                            </TextBox>
-                        </Border>
-                    </DockPanel>
-                </Grid>
+                <TextBlock x:Name="PinsHeader" DockPanel.Dock="Top" Style="{StaticResource SectionHeader}" Text="Pinned"/>
                 <!-- Takes drops anywhere, between the tiles and below them too. -->
                 <Grid x:Name="PinsArea" Background="Transparent" AllowDrop="True" DragEnter="Pins_DragOver"
                       DragOver="Pins_DragOver" DragLeave="Pins_DragLeave" Drop="Pins_Drop"
                       MouseRightButtonUp="Pins_RightClick">
-                    <!-- While a folder opens or closes: a picture of what was shown before, going away. -->
-                    <Image x:Name="PinsBefore" Visibility="Collapsed" IsHitTestVisible="False" Stretch="None"
-                           HorizontalAlignment="Left" VerticalAlignment="Top"/>
-                    <!-- The pins, or an open folder's: grown out of the folder's tile as it opens. -->
                     <Grid x:Name="PinStage">
                         <ScrollViewer x:Name="PinScroller" VerticalScrollBarVisibility="Auto" Focusable="False">
-                            <!-- An open folder is drawn on a card of its own, as tall as its apps. -->
-                            <Border x:Name="PinCard" CornerRadius="8" VerticalAlignment="Top">
+                            <!-- As tall as the tiles: the menu fits itself to it (see RoomLeft). -->
+                            <Border x:Name="PinCard" VerticalAlignment="Top">
                                 <!-- Drawn bigger or smaller as the settings ask: see ScalePins. -->
-                                <ItemsControl x:Name="PinList" Focusable="False">
+                                <ItemsControl x:Name="PinList" Focusable="False" ItemContainerStyle="{StaticResource TileCell}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
                                             <local:TileGrid/>
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemContainerStyle>
-                                        <Style TargetType="ContentPresenter">
-                                            <Setter Property="local:TileGrid.Size" Value="{Binding Size}"/>
-                                            <!-- Where it sits on the grid; none for an app in a folder. -->
-                                            <Setter Property="local:TileGrid.Spot" Value="{Binding Spot}"/>
-                                            <!-- A tile not chosen for this monitor takes no room: see ApplyShown. -->
-                                            <Setter Property="Visibility" Value="{Binding ShownInMenu, Converter={StaticResource ShownToVisibility}}"/>
-                                        </Style>
-                                    </ItemsControl.ItemContainerStyle>
                                 </ItemsControl>
                             </Border>
                         </ScrollViewer>
                         <TextBlock x:Name="PinHint" Opacity="0.6" Margin="8,4" TextWrapping="Wrap" IsHitTestVisible="False"
                                    Text="Nothing pinned yet. Drag an app here, or right-click it and choose “Pin to Start”."/>
-                        <!-- While something is dragged over the pins: the place on the grid it would land in, a line
-                             where it would go among a folder's apps, or a frame round the tile it would join. -->
+                        <!-- While something is dragged over the pins: the place on the grid it would land in, or a frame
+                             round the tile it would join. -->
                         <Canvas x:Name="DropLayer" IsHitTestVisible="False" ClipToBounds="True">
                             <Border x:Name="DropSlot" CornerRadius="4" Opacity="0.18"
-                                    Background="{DynamicResource ForegroundBrush}" Visibility="Collapsed"/>
-                            <Border x:Name="DropLine" Width="3" CornerRadius="1.5" Opacity="0.85"
                                     Background="{DynamicResource ForegroundBrush}" Visibility="Collapsed"/>
                             <Border x:Name="DropTarget" BorderThickness="2" CornerRadius="6" Opacity="0.85"
                                     Background="#18FFFFFF" BorderBrush="{DynamicResource ForegroundBrush}"
@@ -370,6 +339,63 @@
                     <ItemsControl x:Name="PlaceList" ItemTemplate="{StaticResource PlaceTemplate}" Focusable="False"/>
                 </ScrollViewer>
             </DockPanel>
+
+            <!-- An open folder: a tray over the menu, grown out of the folder's tile, with the menu dimmed behind it.
+                 A click outside it or Esc closes it, and so does dragging one of its apps out of it, to drop among the
+                 pins. See OpenFolder. -->
+            <Grid x:Name="FolderLayer" Grid.RowSpan="2" Grid.ColumnSpan="3" Visibility="Collapsed">
+                <Border x:Name="FolderScrim" Margin="-18" CornerRadius="7" Background="#66000000" AllowDrop="True"
+                        MouseLeftButtonDown="FolderScrim_Click" MouseRightButtonUp="FolderScrim_Click"
+                        DragEnter="FolderScrim_DragOver" DragOver="FolderScrim_DragOver"/>
+                <Canvas x:Name="TrayCanvas">
+                    <Border x:Name="FolderTray" CornerRadius="12" Padding="10,8,10,10" Background="#E0262626"
+                            BorderBrush="#30FFFFFF" BorderThickness="1" AllowDrop="True"
+                            DragEnter="Tray_DragOver" DragOver="Tray_DragOver" Drop="Tray_Drop"
+                            MouseRightButtonUp="Tray_RightClick">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="24" ShadowDepth="6" Direction="270" Color="Black" Opacity="0.45"/>
+                        </Border.Effect>
+                        <DockPanel>
+                            <!-- The folder's name, which can be changed here. -->
+                            <Border DockPanel.Dock="Top" Margin="2,0,2,8" CornerRadius="4" Background="#14FFFFFF"
+                                    Padding="8,0" Height="30">
+                                <TextBox x:Name="FolderName" Background="Transparent" BorderThickness="0" MaxLength="60"
+                                         FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center"
+                                         ToolTip="Click to rename the folder"
+                                         Foreground="{DynamicResource ForegroundBrush}" CaretBrush="{DynamicResource ForegroundBrush}"
+                                         SelectionBrush="{StaticResource AccentBrush}" LostKeyboardFocus="FolderName_LostFocus">
+                                    <TextBox.Template>
+                                        <ControlTemplate TargetType="TextBox">
+                                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                                          HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+                                        </ControlTemplate>
+                                    </TextBox.Template>
+                                </TextBox>
+                            </Border>
+                            <Grid>
+                                <!-- More apps than fit scroll. -->
+                                <ScrollViewer x:Name="FolderScroller" VerticalScrollBarVisibility="Auto" Focusable="False">
+                                    <!-- As wide as the tray's columns, drawn as big as the pins: see FitTray. -->
+                                    <ItemsControl x:Name="FolderList" Focusable="False" HorizontalAlignment="Left"
+                                                  ItemTemplate="{StaticResource TileTemplate}"
+                                                  ItemContainerStyle="{StaticResource TileCell}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <local:TileGrid/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <!-- While one of its apps is dragged over it: a line where it would go. -->
+                                <Canvas x:Name="FolderDropLayer" IsHitTestVisible="False" ClipToBounds="True">
+                                    <Border x:Name="DropLine" Width="3" CornerRadius="1.5" Opacity="0.85"
+                                            Background="{DynamicResource ForegroundBrush}" Visibility="Collapsed"/>
+                                </Canvas>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                </Canvas>
+            </Grid>
 
             <!-- What is dragged floats here, above everything in the menu. -->
             <Canvas x:Name="MotionLayer" Grid.RowSpan="2" Grid.ColumnSpan="3" IsHitTestVisible="False">

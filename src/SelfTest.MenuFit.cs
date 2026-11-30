@@ -11,8 +11,8 @@ internal static partial class SelfTest
     /// <summary>
     /// Fits menus with one tile and more and more medium tiles, with a large tile, with the tiles drawn bigger and with
     /// the places shown, and with a folder. Across, each must lose just the columns its tiles do not reach, keep its tiles
-    /// going across as they did, and keep the list of apps and the places as wide as before; a folder, opened, must have
-    /// as many columns as its apps fill. Down, each must leave no room under both
+    /// going across as they did, and keep the list of apps and the places as wide as before; a folder, opened, must show
+    /// its apps on a tray inside the menu, about as many across as down. Down, each must leave no room under both
     /// its tiles and its places, show all of them unless it is as tall as the settings allow, and be no shorter than
     /// <see cref="StartMenuView.ShortestHeight"/>. A tile made wide, and tiles pinned, while the menu is open must ask it
     /// to fit again.
@@ -109,14 +109,32 @@ internal static partial class SelfTest
                         errors.Add($"Menu fit ({what}): laid out at {at.X:0.#},{at.Y:0.#}, not in the middle of its stage");
                     }
                     if (picture != null) stage.Save(Path.Combine(directory, picture));
-                    // The menu keeps its size while the folder is open, so the folder needs the room already.
+                    // Open, a folder's apps go on a tray over the menu, which keeps its size: about as many across as
+                    // down, two at least, and all inside the menu.
                     if (folder > 0)
                     {
                         view.ShowFolder(host.Pins.Start.OfType<PinFolder>().First());
                         await Task.Delay(300);
-                        int open = view.TileColumns();
-                        steps.Add($"{what}, open: {open} tile(s) across");
-                        if (open != across) errors.Add($"Menu fit ({what}): the open folder has {open} tile(s) across, not {across}");
+                        int open = view.TrayColumns(), want = Math.Clamp((int)Math.Ceiling(Math.Sqrt(folder)), 2, 4);
+                        var tray = view.TrayPlace();
+                        steps.Add($"{what}, open: {open} app(s) across the tray, at {tray}");
+                        if (open != want) errors.Add($"Menu fit ({what}): the open folder's tray has {open} app(s) across, not {want}");
+                        if (tray is not { } bounds)
+                        {
+                            errors.Add($"Menu fit ({what}): the open folder's tray is not shown");
+                        }
+                        else
+                        {
+                            if (bounds.Left < -0.5 || bounds.Top < -0.5 || bounds.Right > size.Width + 0.5 || bounds.Bottom > size.Height + 0.5)
+                            {
+                                errors.Add($"Menu fit ({what}): the open folder's tray, at {bounds}, is not all inside the menu");
+                            }
+                            var inTray = view.TrayTilePlaces();
+                            if (inTray.Count != folder || inTray.Any(app => app.IsEmpty || app.Left < bounds.Left - 0.5 || app.Right > bounds.Right + 0.5))
+                            {
+                                errors.Add($"Menu fit ({what}): the open folder's apps are not all shown across its tray");
+                            }
+                        }
                         view.ShowFolder(null);
                     }
                     return size;
@@ -142,9 +160,9 @@ internal static partial class SelfTest
             var bigger = await FitAsync("8 medium tiles at 130%", 8, 3, width, scale: 130);
             var places = await FitAsync("nothing pinned, with the places", 0, 0, width, places: true, picture: "startmenu-fit-places.png");
             var twoPlaces = await FitAsync("2 medium tiles, with the places", 2, 2, width - 200, places: true);
-            // A folder's tile takes one place, but open, the folder's apps go as far across as they would as tiles.
-            await FitAsync("a folder of 3 apps, alone", 3, 3, width - 100, folder: 3);
-            await FitAsync("a folder of 6 apps, alone", 6, 4, width, folder: 6);
+            // A folder's tile takes one place, and its apps go on a tray over the menu when it is open.
+            await FitAsync("a folder of 3 apps, alone", 3, 1, width - 300, folder: 3);
+            await FitAsync("a folder of 6 apps, alone", 6, 1, width - 300, folder: 6);
 
             // Put where they are wanted: tiles in one column make a menu one tile wide, small ones too, and a column a
             // file left empty closes up.

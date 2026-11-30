@@ -150,15 +150,15 @@ internal static partial class SelfTest
             }
 
             // Tiles from before they had spots, 1 hidden here: the first drop puts them where they are shown here, so it
-            // lands where it is aimed. 0 dropped where 2 is shown pushes 2 down; laid out with 1, it would land on 1's
-            // spot and leave 2 in the first row. Then the spots are put back.
+            // lands where it is aimed. 0 dropped where 2 is shown swaps with it, 2 moving back into the place 0 left;
+            // laid out with 1, it would land on 1's spot and leave 2 where it was. Then the spots are put back.
             var keptPins = Settings.Parse(Settings.Write(Settings.Current)).StartMenu;
             settings.TilePlaces = null;
             foreach (var entry in settings.PinFolders ?? []) entry.Place = null;
             pins.ReloadStart();
             menu.ShowOn(here);
             menu.DropAt(Pin(0), new TileSpot(2, 0));
-            Expect("tiles from before, 0 dropped where 2 is shown", "0 [3 4] 2");
+            Expect("tiles from before, 0 dropped where 2 is shown", "2 0 [3 4]");
             (settings.Pinned, settings.PinFolders, settings.TilePlaces) = (keptPins.Pinned, keptPins.PinFolders, keptPins.TilePlaces);
             pins.ReloadStart();
             menu.ShowOn(here);

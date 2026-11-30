@@ -47,9 +47,9 @@ internal static partial class SelfTest
         menu.DropOnTile(Pin(1), 0, 0.5);
         Expect("1 dropped on 0", "[Folder: 0 1] 2 3", "0,0 2,0 4,0");
         menu.DropAt(Pin(3), new TileSpot(2, 0));
-        Expect("3 dropped where 2 is, 2 moving down", "[Folder: 0 1] 3 2", "0,0 2,0 2,2");
+        Expect("3 dropped where 2 is, 2 bumped along into the place 3 left", "[Folder: 0 1] 3 2", "0,0 2,0 4,0");
         menu.DropOnTile(Pin(2), 0, 0.5);
-        Expect("2 dropped on the folder, its row closing up", "[Folder: 0 1 2] 3", "0,0 2,0");
+        Expect("2 dropped on the folder", "[Folder: 0 1 2] 3", "0,0 2,0");
         menu.DropAt(Pin(3), new TileSpot(2, 0));
         Expect("3 dropped where it is already", "[Folder: 0 1 2] 3", "0,0 2,0");
         menu.DropOnTile(Pin(3), 1, 0.5);
@@ -86,6 +86,12 @@ internal static partial class SelfTest
         // The first free place after the folder, in the two columns the tiles take: under it.
         Expect("1 taken out of the folder", "[Tools: 4 2 0] 3 1", "0,0 2,0 0,2");
         if (menu.ShownFolder != start[0]) errors.Add("Pinned folders: the folder should stay open while it has apps in it");
+        // Dragged out of the tray, an app takes the tray away, and can be dropped among the pins.
+        menu.DragOutOfTray(Pin(2));
+        if (menu.ShownFolder != null) errors.Add("Pinned folders: an app dragged out of the folder's tray should close it");
+        menu.DropAt(Pin(2), new TileSpot(2, 2));
+        Expect("2 dragged out of the folder, beside 1", "[Tools: 4 0] 3 1 2", "0,0 2,0 0,2 2,2");
+        menu.ShowFolder((PinFolder)start[0]);
 
         folder = (PinFolder)start[0];
         pins.SortStart(folder);
@@ -97,9 +103,9 @@ internal static partial class SelfTest
         }
 
         foreach (int app in new[] { 4, 2, 0 }) pins.UnpinFromStart(paths[app]);
+        if (menu.ShownFolder != null) errors.Add("Pinned folders: the folder's tray should close when its folder goes");
         // The place the folder had stays empty: the others stay where they are.
         Expect("the folder's apps unpinned", "3 1", "2,0 0,2");
-        if (menu.ShownFolder != null) errors.Add("Pinned folders: the folder view should close when its folder goes");
         if (settings.PinFolders != null) errors.Add("Pinned folders: with no folders left, the settings should list none");
 
         // An app from the list dropped on a pin: a new folder with both, where the pin was.
@@ -108,8 +114,8 @@ internal static partial class SelfTest
         pins.Ungroup((PinFolder)start[0]);
         Expect("ungrouped", "3 1 0", "2,0 0,2 2,2");
 
-        // The same with the motion: the icon lifted and flown to its place, a folder opened out of its tile and
-        // closed again before it was done. Pictures part of the way, and once it is all over, nothing is left
+        // The same with the motion: the icon lifted and flown to its place, a folder's tray opened out of its tile
+        // and closed again before it was done. Pictures part of the way, and once it is all over, nothing is left
         // moved, faint or shown. The tiles were made again just now; their icons come first.
         await Task.Delay(1000);
         menu.DropAt(Pin(0), new TileSpot(0, 0), lift: true);
@@ -129,6 +135,31 @@ internal static partial class SelfTest
         stage.Save(Path.Combine(directory, "startmenu-folder-closing.png"));
         await Task.Delay(1000);
         if (menu.Unsettled() is { } left) errors.Add("Pinned folders: after the animations, " + left);
+
+        // Dropped where another tile is, the tiles from there on are bumped along the rows, wrapping within as many
+        // places across as the tiles take, until one finds an empty place: two across stay two, one stays one. A tile
+        // moved further on has those between move back into the place it left.
+        void Lay(params (double Column, double Row)[] at)
+        {
+            settings.Pinned = paths.Take(at.Length).ToList();
+            settings.PinFolders = null;
+            settings.TilePlaces = new Dictionary<string, TilePlace?>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < at.Length; i++) settings.TilePlaces[paths[i]] = new TilePlace { Column = at[i].Column, Row = at[i].Row };
+            pins.ReloadStart();
+        }
+        Lay((0, 0), (1, 0), (0, 1), (1, 1));
+        Expect("laid out two across", "0 1 2 3", "0,0 2,0 0,2 2,2");
+        menu.DropAt(paths[4], new TileSpot(2, 0));
+        Expect("4 dragged from the list onto 1, the rest bumped along, two across", "0 4 1 2 3", "0,0 2,0 0,2 2,2 0,4");
+        menu.DropAt(Pin(0), new TileSpot(0, 2));
+        Expect("0 dropped where 1 is, 4 and 1 moving back into its place", "4 1 0 2 3", "0,0 2,0 0,2 2,2 0,4");
+        menu.DropAt(Pin(3), new TileSpot(2, 0));
+        Expect("3 dropped where 1 is, the rest bumped along into the place it left", "4 3 1 0 2", "0,0 2,0 0,2 2,2 0,4");
+        Lay((0, 0), (0, 1), (0, 2));
+        menu.DropAt(paths[3], new TileSpot(0, 2));
+        Expect("3 dragged from the list onto 1, one across", "0 3 1 2", "0,0 0,2 0,4 0,6");
+        menu.DropAt(Pin(2), new TileSpot(2, 0));
+        Expect("2 dropped in the spare column beside 0", "0 2 3 1", "0,0 2,0 0,2 0,4");
 
         // Edited by hand: a folder listing an app that is not pinned, and an app listed in two folders (the first keeps it).
         settings.Pinned = new List<string> { paths[0], paths[1], paths[3] };
