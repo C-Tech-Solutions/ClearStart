@@ -192,9 +192,11 @@ internal static partial class SelfTest
                     asked = 0;
                     change();
                     await Task.Delay(300);
+                    // Counted before fitting again, which lays the tiles out wider and can ask by itself.
+                    int heard = asked;
                     var size = Refit();
-                    steps.Add($"{what}: asked to fit {asked} time(s); then {size.Width:0.#} wide, {size.Height:0.#} tall");
-                    if (asked == 0) errors.Add($"Menu fit: {what} did not ask the menu to fit again");
+                    steps.Add($"{what}: asked to fit {heard} time(s); then {size.Width:0.#} wide, {size.Height:0.#} tall");
+                    if (heard == 0) errors.Add($"Menu fit: {what} did not ask the menu to fit again");
                     if (Math.Abs(size.Width - wide) > 0.5 || (tall is { } t && Math.Abs(size.Height - t) > 0.5))
                     {
                         errors.Add($"Menu fit: after {what} the menu should be {wide} wide"
