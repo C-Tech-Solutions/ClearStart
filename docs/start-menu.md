@@ -44,9 +44,9 @@ scrolling, and never gets shorter than 420 px, so a search still shows a good fe
 | Type | Searches the apps, and from the second letter Windows' settings and tools too. The arrow keys move through the results; Enter opens the highlighted one or the first match. When nothing matches, Enter runs what was typed as a command. Esc clears the search, then closes an open folder, then closes the menu |
 | Click an app or a pinned tile | Opens it, on the monitor the menu is open on, the way [an app opened from a bar](taskbar.md#app-buttons) does. Ctrl+Shift+click on a tile opens it as administrator |
 | Right-click an app or a pinned tile | Open, run as administrator, pin or unpin from Start and the taskbar, open file location, properties. A pinned tile also has its [size](#tile-sizes), move to front, move to a folder (or a new one), take out of its folder, and sort A to Z, and, with [pinned apps chosen for each monitor](#pinned-apps-on-each-monitor) or more than one taskbar, hide on this monitor. Properties is Windows' own Properties window: for a pinned shortcut the shortcut's, for a program the program's. A Store app has none, so it is greyed out |
-| Drag a pinned tile | Moves it to the place it is dropped in, and the tiles in its way move down: see [Arranging the tiles](#arranging-the-tiles). Dropped on the middle of another tile, it makes a folder of the two; dropped on a folder, it goes in |
+| Drag a pinned tile | Moves it to the place it is dropped in, and the tiles from there on move along to make room: see [Arranging the tiles](#arranging-the-tiles). Dropped on the middle of another tile, it makes a folder of the two; dropped on a folder, it goes in |
 | Drag an app from the list onto the pins | Pins it where it is dropped: in a place of its own, into a folder, or onto a tile to make a folder of the two |
-| Click a folder | Opens it in place of the pins. The arrow goes back; a tile dropped on the arrow comes out of the folder. Click the name to rename it |
+| Click a folder | Opens it as a tray over the menu: see [Folders of pins](#folders-of-pins). Click outside the tray or press Esc to close it; drag an app out of it to put it among the pins. Click the name to rename it |
 | Right-click a folder | Open, rename, size, move to front, sort its apps A to Z, ungroup, and, with pinned apps chosen for each monitor or more than one taskbar, hide on this monitor |
 | Right-click the space among the pins | Sort A to Z, and [the pinned apps on this monitor](#pinned-apps-on-each-monitor): whether they are chosen for each monitor, which of them show on this one, and the settings for them |
 | Right-click a Windows setting or tool | Open, run as administrator (not for a settings page), add to or remove from the places |
@@ -75,14 +75,20 @@ opens Windows Search.
 ## Arranging the tiles
 
 The tiles sit on a grid, and each stays in the place you drop it. Drop a tile in an empty place
-and it goes there; drop it where another tile is, and that tile, and any under it, move down to
-make room. Rows and columns left with no tile in them close up, so there is never an empty row or
-column between the tiles. Put the tiles in one column and the pinned part is one tile wide; spread
-them out and it widens, up to the menu's full width.
+and it goes there; drop it where another tile is, and that tile and the ones after it move along a
+place, row by row, until one reaches an empty place, so a tile dropped between two others goes in
+between them. They wrap at the width the tiles take already: a pinned part two tiles wide stays
+two wide, and one tile wide stays one, unless the tile dropped is too wide for it. A tile moved
+further along the rows has the tiles in between move back into the place it left. Rows and columns
+left with no tile in them close up, so there is never an empty row or column between the tiles.
+Put the tiles in one column and the pinned part is one tile wide; spread them out and it widens,
+up to the menu's full width.
 
 While you drag, a shaded box shows where the tile will land. Near the right edge of the tiles a
 spare column opens for it, while the menu has room for one more, and near the bottom a spare row.
-Small tiles go by half a place across and down, so four of them can share one place. **Move to
+Once open, the spare column or row stays until you let go, so the menu does not grow and shrink
+under the pointer. Small tiles go by half a place across and down, so four of them can share one
+place. **Move to
 front** on a tile's right-click menu puts it at the top left.
 
 Tiles from before this version are laid out in the order they were in, row by row, until you move
@@ -91,8 +97,12 @@ one. Where each tile is is kept in ClearStart's settings file.
 ## Folders of pins
 
 Drop one pinned tile on another to put them in a folder. The folder's tile shows its first four
-apps; click it to open it. The folder opens out of its tile, on a card of its own, and closes back
-into it.
+apps. Click it and its apps pop out of it on a tray over the menu, which dims behind it. The tray
+is about as many apps across as down, up to four across, and scrolls when a folder has more than
+fit. Drag the apps in the tray to put them in order, or drag one out of the tray: the tray closes,
+and the app can be dropped among the pins or on another tile. Click the name at the top of the
+tray to rename the folder, or right-click in the tray to rename it, sort its apps or close it.
+Click outside the tray or press Esc and it goes back into its tile. Typing a search closes it too.
 
 While you drag a tile or an app, its icon floats under the pointer. Let go and it flies into its
 new place while the other tiles slide aside; let go anywhere else and it flies back. A tile you
@@ -101,7 +111,7 @@ setting: with animations off, things just move.
 
 <p align="center">
   <img src="images/start-menu-folder.png" width="480" alt="The start menu's pinned tiles, with a folder named Tools among them showing four small icons">
-  <img src="images/start-menu-folder-open.png" width="480" alt="The Tools folder open in place of the pinned tiles, with its name at the top beside a back arrow">
+  <img src="images/start-menu-folder-open.png" width="480" alt="The Tools folder open as a tray over the start menu, with its name at the top and its apps under it, and the rest of the menu dimmed">
 </p>
 
 The apps in a folder still count as pinned to Start. Unpinning the last app in a folder removes

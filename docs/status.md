@@ -122,11 +122,11 @@ one by clicking it on a real desktop:
 - the list of places in the settings window: the icon sheet, the "Add…" menu and the file and
   folder pickers, and right-clicking a place in the start menu;
 - dragging the start menu's pinned tiles to move them or make folders, dragging an app from the
-  list onto the pins, renaming a folder in its header, and the tiles' and folders' right-click
-  entries;
+  list onto the pins, dragging an app out of a folder's tray, renaming a folder at the top of its
+  tray, and the tiles', folders' and tray's right-click entries;
 - the start menu's motion with a real mouse: the icon floating under the pointer, flying to its
-  place or back, the tiles sliding, and a folder opening out of its tile (the self-test checks
-  that it all comes to rest, and pictures it part of the way);
+  place or back, the tiles sliding, and a folder's tray opening out of its tile (the self-test
+  checks that it all comes to rest, and pictures it part of the way);
 - resizing a pinned tile or folder from its right-click menu, dragging tiles of different sizes,
   and the **Pinned tile scale** slider;
 - **Properties** on the start menu's right-click menus, which opens Windows' Properties window
@@ -175,14 +175,20 @@ as each one says:
   is as tall as the rows of tiles need. How many tiles there are, their sizes and the tile scale
   all count. It stays tall enough for the places to show without scrolling, and never gets shorter
   than 420 px. It fits again when a tile is pinned, unpinned, moved or resized while it is open,
-  and keeps its size while a folder is open; a folder keeps room for as many tiles across as its
-  apps fill. The tiles sit on a grid and stay where they are dropped: the tiles in the way move
-  down, and rows and columns left empty close up, so tiles in one column make a menu one tile
-  wide. Dragging near the right or bottom edge offers a spare column or row. The self-test fits
-  menus with one tile to six rows of them, a large tile, tiles drawn bigger, the places, a folder,
-  tiles in one column and a column left empty; it drops tiles in empty places, where others are and
-  where they already are, resizes them, and checks that a tile made wide and tiles pinned in an
-  open menu ask it to fit again. It has not been tried on a real desktop yet.
+  and keeps its size while a folder is open, as a tray over it. The tiles sit on a grid and stay
+  where they are dropped: dropped where another tile is, that tile and the ones after it move along
+  a place, row by row, wrapping at the width the tiles take already, and rows and columns left empty
+  close up, so tiles in one column make a menu one tile wide. Dragging near the right or bottom edge
+  offers a spare column or row, which stays until the drag ends. A folder opens as a tray over the
+  menu, about as many apps across as down, and an app dragged out of it closes it and can be dropped
+  among the pins. The self-test fits menus with one tile to six rows of them, a large tile, tiles
+  drawn bigger, the places, a folder and its tray, tiles in one column and a column left empty; it
+  drops tiles in empty places, where others are and where they already are, bumps them along two
+  across and one across, drags an app out of a folder's tray, resizes tiles, and checks that a tile
+  made wide and tiles pinned in an open menu ask it to fit again. A test build of the grid was tried
+  by hand on a desktop: dragging below the tiles made the menu jump between two heights, and a tile
+  dropped between two others did not make room. Both were changed after that, and folders became
+  trays; those changes have not been tried on a real desktop yet.
 - **The start menu's layout:** all apps, the pinned tiles and the places can each go on the left,
   in the middle or on the right, the search box can go below them, and the list of apps has a width
   of its own, under **Settings → Start menu → Layout**. The self-test reads the new settings and
