@@ -438,6 +438,8 @@ public partial class StartMenuView : UserControl
             }
             return;
         }
+        // On an app in an open folder's tray, Enter opens that app, as the app's own button takes it.
+        if (e.Key == Key.Enter && FolderTray.IsKeyboardFocusWithin) return;
 
         switch (e.Key)
         {
@@ -798,17 +800,20 @@ public partial class StartMenuView : UserControl
         if (folder != null && !_host.Pins.Start.Contains(folder)) folder = null;
         if (ReferenceEquals(folder, _openFolder)) return;
         var from = _openFolder;
+        // Closing, the tray goes back from how it looks now, even part of the way open.
+        var shown = from != null && FolderLayer.IsVisible ? LookOfTray() : (TrayLook?)null;
         StopFolderMotion();
         _openFolder = folder;
         animate &= Motion.On && IsVisible;
         if (folder == null)
         {
             FolderName.Text = "";
-            // Clicks and drags go to the pins at once, while the tray is still going.
+            // The keys go back to the menu, and clicks and drags to the pins at once, while the tray is still going.
+            if (FolderTray.IsKeyboardFocusWithin) FocusSearch();
             FolderLayer.IsHitTestVisible = false;
             // Back at the pins, which may have changed while the folder was open.
             FitChanged?.Invoke();
-            if (animate && from != null) PlayTrayMotion(opening: false, TileBounds(from, FolderLayer), TileOf(from));
+            if (animate && from != null) PlayTrayMotion(opening: false, TileBounds(from, FolderLayer), TileOf(from), shown);
             else HideTray();
             return;
         }
@@ -848,6 +853,13 @@ public partial class StartMenuView : UserControl
         FolderTray.MaxWidth = room.Width > 0 ? room.Width : double.PositiveInfinity;
         FolderTray.MaxHeight = room.Height > 0 ? room.Height : double.PositiveInfinity;
         UpdateLayout();
+        // Scrolling, the tray's scroll bar goes beside its apps: where they would not fit beside it, one fewer across.
+        if (columns > 1 && room.Width > 0 && FolderScroller.ComputedVerticalScrollBarVisibility == Visibility.Visible
+            && sides + columns * TileGrid.CellWidth * _pinScale + SystemParameters.VerticalScrollBarWidth > room.Width)
+        {
+            FolderList.Width = --columns * TileGrid.CellWidth;
+            UpdateLayout();
+        }
 
         var size = FolderTray.RenderSize;
         var over = TileBounds(folder, FolderLayer) is { } tile ? Center(tile) : new Point(room.Width / 2, room.Height / 2);

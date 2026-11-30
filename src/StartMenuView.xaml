@@ -350,6 +350,7 @@
                 <Canvas x:Name="TrayCanvas">
                     <Border x:Name="FolderTray" CornerRadius="12" Padding="10,8,10,10" Background="#E0262626"
                             BorderBrush="#30FFFFFF" BorderThickness="1" AllowDrop="True"
+                            KeyboardNavigation.TabNavigation="Cycle"
                             DragEnter="Tray_DragOver" DragOver="Tray_DragOver" Drop="Tray_Drop"
                             MouseRightButtonUp="Tray_RightClick">
                         <Border.Effect>

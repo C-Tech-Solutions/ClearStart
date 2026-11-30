@@ -23,6 +23,7 @@ internal static partial class SelfTest
         menu.ShowFolder(null);
         settings.Pinned = paths.Take(4).ToList();
         settings.PinFolders = null;
+        settings.TileSizes = null;
         settings.TilePlaces = null;
         pins.ReloadStart();
         if (paths.Count < 5 || start.Count < 4) return new { skipped = $"only {paths.Count} app(s) to pin" };
@@ -143,6 +144,7 @@ internal static partial class SelfTest
         {
             settings.Pinned = paths.Take(at.Length).ToList();
             settings.PinFolders = null;
+            settings.TileSizes = null;
             settings.TilePlaces = new Dictionary<string, TilePlace?>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < at.Length; i++) settings.TilePlaces[paths[i]] = new TilePlace { Column = at[i].Column, Row = at[i].Row };
             pins.ReloadStart();

@@ -328,9 +328,11 @@ public partial class StartMenuView
     /// <summary>
     /// A folder's tray grows out of its tile as it opens, the menu dimming behind it; closing, it shrinks back into the
     /// tile as the menu comes forward again, and the tile swells as it takes it in. <paramref name="tile"/> is where the
-    /// folder's tile is, in the tray's layer's terms, and <paramref name="closedInto"/> that tile.
+    /// folder's tile is, in the tray's layer's terms, and <paramref name="closedInto"/> that tile. Closing, the tray goes
+    /// on from <paramref name="shown"/>, how it looked when it was told to close, so one still opening turns back
+    /// where it is.
     /// </summary>
-    private void PlayTrayMotion(bool opening, Rect? tile, FrameworkElement? closedInto)
+    private void PlayTrayMotion(bool opening, Rect? tile, FrameworkElement? closedInto, TrayLook? shown = null)
     {
         int run = ++_folderRun;
         var size = FolderTray.RenderSize;
@@ -352,15 +354,22 @@ public partial class StartMenuView
             Motion.To(FolderScrim, OpacityProperty, 1, 200, Motion.Out, from: 0);
             return;
         }
-        ScaleBoth(_trayScale, 1, small, 220, Motion.In);
-        Motion.To(FolderScrim, OpacityProperty, 0, 220, Motion.Out, from: 1);
-        Motion.To(FolderTray, OpacityProperty, 0, 220, Motion.In, from: 1, done: () =>
+        var look = shown ?? new TrayLook(1, 1, 1);
+        ScaleBoth(_trayScale, look.Scale, small, 220, Motion.In);
+        Motion.To(FolderScrim, OpacityProperty, 0, 220, Motion.Out, from: look.Scrim);
+        Motion.To(FolderTray, OpacityProperty, 0, 220, Motion.In, from: look.Tray, done: () =>
         {
             if (run != _folderRun) return;
             HideTray();
             if (closedInto != null) Bounce(closedInto);
         });
     }
+
+    /// <summary>How big the tray is drawn and how see-through it and the dimming behind it are, as they are now.</summary>
+    private TrayLook LookOfTray() => new(_trayScale.ScaleX, FolderTray.Opacity, FolderScrim.Opacity);
+
+    /// <summary>How the tray looks part of the way through its motion: see <see cref="PlayTrayMotion"/>.</summary>
+    private readonly record struct TrayLook(double Scale, double Tray, double Scrim);
 
     /// <summary>Puts the tray at rest at once: open, at full size; closed, gone.</summary>
     private void StopFolderMotion()
