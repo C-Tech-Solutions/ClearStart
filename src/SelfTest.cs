@@ -74,6 +74,16 @@ internal static partial class SelfTest
                 errors.Add("Windows pins: " + ex);
             }
 
+            // The apps pinned to Windows' own Start menu: read, followed and brought over. The pins are put back after.
+            try
+            {
+                report["windowsStartPins"] = await CheckWindowsStartPinsAsync(host, directory, errors);
+            }
+            catch (Exception ex)
+            {
+                errors.Add("Windows Start pins: " + ex);
+            }
+
             // What each monitor's bar would hold: which edge, and its app buttons with their window counts.
             try
             {
