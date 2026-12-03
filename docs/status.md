@@ -159,7 +159,7 @@ as each one says:
   a program, a document and a folder, a program pinned and unpinned from its menu, and a command
   that nothing else matches left for Enter. It also asks the test PC's real index, and keeps
   only how many it found: none for a word no file has, in under half a second, and the three
-  hundred it asks for, for a common two-letter beginning, in under a second. On another PC the
+  hundred it asks for, for a common two-letter beginning, in under two seconds. On another PC the
   same question, asked outside ClearStart, was answered in under half a second. On a test PC's
   real desktop a script that types and clicks for real found made-up files from the menu, opened
   one by a click and one by Enter, pinned and unpinned one from its right-click menu, and
