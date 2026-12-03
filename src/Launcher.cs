@@ -99,6 +99,43 @@ internal static class Launcher
         }
     }
 
+    private static readonly char[] CommandSigns = ['\\', '/', ':'];
+
+    /// <summary>
+    /// Whether Windows can run what was typed as it is, the way <see cref="Run(string, string?, bool)"/> hands it
+    /// over: a path or an address ("C:\Tools", "shell:startup", "ms-settings:display"), or the name of a program
+    /// Windows finds by itself ("dxdiag", "services.msc").
+    /// </summary>
+    public static bool IsCommand(string typed)
+    {
+        string text = Environment.ExpandEnvironmentVariables(typed.Trim());
+        if (text.Length == 0) return false;
+        if (text.IndexOfAny(CommandSigns) >= 0) return true;
+        // With a space in it, it is words to search by: Windows would not find a program by it either.
+        if (text.Length > 200 || text.Any(char.IsWhiteSpace)) return false;
+        try
+        {
+            // Where Windows looks for a name: its own folders and those on the PATH, then the programs that gave
+            // Windows their name (App Paths).
+            if (SearchPath(null, text, ".exe", 0, null, IntPtr.Zero) > 0) return true;
+            string name = System.IO.Path.HasExtension(text) ? text : text + ".exe";
+            foreach (var root in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+            {
+                using var key = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + name);
+                if (key != null) return true;
+            }
+        }
+        catch
+        {
+            // Not a name Windows can look for.
+        }
+        return false;
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "SearchPathW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint SearchPath(string? path, string fileName, string? extension, uint bufferLength,
+        char[]? buffer, IntPtr filePart);
+
     public static void ShowInExplorer(string path)
     {
         try
