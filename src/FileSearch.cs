@@ -79,6 +79,12 @@ internal static class FileSearch
     public const int Shown = 8;
 
     /// <summary>
+    /// How many of the best are tried for the menu's rows: one that is gone since the index last looked gives its
+    /// place to the next.
+    /// </summary>
+    public const int Tried = Shown * 4;
+
+    /// <summary>
     /// How many the index is asked for. Its own order is poor, so the best are picked from more; and its first rows
     /// can be ones that are not shown (hidden files such as desktop.ini, the Start menu's own shortcuts), which
     /// must not use up what is asked for. Asking for this many takes the index hardly longer than for a few.

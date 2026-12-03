@@ -80,7 +80,6 @@ internal static partial class SelfTest
         string program = Path.Combine(folder, "Zzqf tool.exe");
         string notes = Path.Combine(folder, "Zzqf notes.txt");
         string inner = Path.Combine(folder, "Zzqf folder");
-        string gone = Path.Combine(folder, "Zzqf gone.txt");
         Directory.CreateDirectory(inner);
         File.WriteAllBytes(program, []);
         File.WriteAllText(notes, "Made by ClearStart's self-test.");
@@ -209,10 +208,16 @@ internal static partial class SelfTest
             await Task.Delay(400);
             Expect(cleared && Asked() == before, "the box cleared: the files go at once, and no more are looked for");
 
-            Respond(_ => new List<FoundFile> { new(gone, false), new(notes, false) });
+            // More files that are gone than the menu has rows, and ahead of the one that is there by their names.
+            var stale = Enumerable.Range(1, FileSearch.Shown + 1)
+                .Select(number => new FoundFile(Path.Combine(folder, $"Zzqf gone {number}.txt"), false))
+                .Append(new FoundFile(notes, false))
+                .ToList();
+            Respond(_ => stale);
             menu.SetQuery("zzqf");
             await SettledAsync();
-            Expect(Found() == "Zzqf notes.txt", $"a file that is gone since the index last looked is left out: {Found()}");
+            Expect(Found() == "Zzqf notes.txt",
+                $"files that are gone since the index last looked are left out, and do not take the rows of one that is there: {Found()}");
 
             Respond(_ => null);
             menu.SetQuery("zzqf n");

@@ -521,7 +521,7 @@ public partial class StartMenuView : UserControl
                 }
                 ShowFiles(found == null
                     ? new List<FoundFile>()
-                    : FileSearch.Best(found, query, FileSearch.Shown, FileSearch.AppFolders()));
+                    : FileSearch.Best(found, query, FileSearch.Tried, FileSearch.AppFolders()));
                 break;
             }
         }
@@ -536,13 +536,17 @@ public partial class StartMenuView : UserControl
         }
     }
 
-    /// <summary>Puts the files found below the other results. One shown already keeps its row, and its icon.</summary>
+    /// <summary>
+    /// Puts the best of the files found below the other results: as many as the menu shows, one that is gone since
+    /// the index last looked leaving its row to the next. One shown already keeps its row, and its icon.
+    /// </summary>
     private void ShowFiles(List<FoundFile> found)
     {
         var before = _files.ToDictionary(file => file.Path, StringComparer.OrdinalIgnoreCase);
         var now = new List<FileResult>();
         foreach (var file in found)
         {
+            if (now.Count == FileSearch.Shown) break;
             if (before.Remove(file.Path, out var shown)) now.Add(shown);
             else if (FileResult.Of(file) is { } made) now.Add(made);
         }
