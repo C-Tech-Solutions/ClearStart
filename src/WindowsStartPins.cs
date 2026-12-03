@@ -142,14 +142,15 @@ internal static class WindowsStartPins
     /// following starts from what is pinned then. <c>Seen</c>: the list to keep for the next time, or null to keep the
     /// one there is. A pin taken off in Windows leaves it, so pinning it there again brings it over again; a pin taken
     /// off here stays in it, so it does not come back by itself.</para>
-    /// <para>An empty list after one with pins is not believed: were it kept, every pin would count as new the next
-    /// time and come over at once.</para>
+    /// <para>An empty list is not believed, the first one neither: were it kept, every pin would count as new the
+    /// next time and come over at once. So a Start menu with nothing pinned is followed from its first pin on, which
+    /// does not come over itself.</para>
     /// </summary>
     internal static (List<string> Fresh, List<string>? Seen) Follow(IReadOnlyCollection<string>? seen, IReadOnlyList<string> now)
     {
         var none = new List<string>();
-        if (seen == null) return (none, now.ToList());
         if (now.Count == 0) return (none, null);
+        if (seen == null) return (none, now.ToList());
         var before = new HashSet<string>(seen, StringComparer.OrdinalIgnoreCase);
         var fresh = now.Where(pin => !before.Contains(pin)).ToList();
         bool same = fresh.Count == 0 && before.Count == now.Count;

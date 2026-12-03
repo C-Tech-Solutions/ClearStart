@@ -1606,6 +1606,9 @@ internal sealed class ShellHost : IDisposable
     private void FollowWindowsStartPins()
     {
         if (_disposed || Mode == HostMode.SelfTest || !Apps.Loaded) return;
+        // Not over a settings file that could not be read: what is in use then is only the defaults, and following
+        // pins and saves on its own. It starts once the file can be read again, which comes by here.
+        if (Settings.ReadFailed) return;
         var start = Settings.Current.StartMenu;
         if (start.FollowWindowsPins)
         {
@@ -1666,14 +1669,12 @@ internal sealed class ShellHost : IDisposable
         {
             if (pins != null)
             {
-                added = Pins.BringOverToStart(pins).Count;
                 var start = Settings.Current.StartMenu;
-                if (start.FollowWindowsPins)
-                {
-                    // They have all been seen now, the ones that were pinned here already too.
-                    start.WindowsPinsSeen = pins;
-                    if (added == 0) SaveSettings();
-                }
+                // They have all been seen now, the ones that were pinned here already too. Said before they are
+                // pinned, because pinning saves the settings.
+                if (start.FollowWindowsPins && pins.Count > 0) start.WindowsPinsSeen = pins;
+                added = Pins.BringOverToStart(pins).Count;
+                if (added == 0 && start.FollowWindowsPins) SaveSettings();
                 Log.Info($"Windows' Start pins brought over: {added} of {pins.Count} pinned here");
             }
         }

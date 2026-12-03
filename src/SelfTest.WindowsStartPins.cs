@@ -147,9 +147,9 @@ internal static partial class SelfTest
             if (chosen != "0 2") errors.Add($"Windows Start pins: with the choosing off, a monitor's choice became {chosen}, not 0 2");
             found["onEveryMonitor"] = chosen;
 
-            // Followed: the first list seen pins nothing; an app pinned in Windows after that is pinned here; unpinned
-            // here it stays away; unpinned in Windows and pinned there again it comes back; an empty answer is not
-            // believed; and nothing comes over once following is off.
+            // Followed: an empty first answer is not kept; the first list seen pins nothing; an app pinned in Windows
+            // after that is pinned here; unpinned here it stays away; unpinned in Windows and pinned there again it
+            // comes back; an empty answer is not believed; and nothing comes over once following is off.
             var steps = new List<string>();
             void Follow(string what, string wantedPinned, int wantedSeen, params string[] windowsPins)
             {
@@ -164,6 +164,7 @@ internal static partial class SelfTest
             Pinned(apps[0]);
             start.FollowWindowsPins = true;
             start.WindowsPinsSeen = null;
+            Follow("an empty first answer", "0", -1);
             Follow("the first list", "0", 2, apps[1], apps[2]);
             Follow("an app pinned in Windows", "0 3", 3, apps[1], apps[2], apps[3]);
             pins.UnpinFromStart(apps[3]);
