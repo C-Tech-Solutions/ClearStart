@@ -140,6 +140,18 @@ one by clicking it on a real desktop:
 These are in the code, and build, but have not been run on a real desktop yet, or only in part,
 as each one says:
 
+- **Apps pinned to Windows' Start menu:** an app pinned there while ClearStart runs, as **Pin to
+  Start** in File Explorer pins it, is pinned in ClearStart's menu too, and **Bring them over** on
+  the Start menu page pins the ones that were there before. ClearStart asks Windows for its list
+  (`Export-StartLayout`) at the start and when Windows changes the files of its Start menu. The
+  self-test reads a made-up answer, brings made-up pins over (each once, a shortcut to an app
+  that is pinned already left out, and onto every monitor when the pins are chosen for each),
+  follows a made-up list from one read to the next, and runs the watch on a folder of its own:
+  one read after several changes, another when a change comes during a read, three more tries
+  after a read that fails, and none after it is stopped. On one PC the same code read Windows'
+  real list, outside ClearStart, in a third of a second. On the test PC, where the self-test is
+  run from a remote command line, Windows gives no list, so the self-test has not read a real
+  one. No app has been pinned in Windows under a running ClearStart with it yet.
 - **Pinned apps on each monitor in the start menu:** with **Settings → Start menu → Choose the
   pinned apps for each monitor** on, the menu shows on each monitor the pinned tiles chosen for it,
   chosen on that page or in the menu's right-click menus. It is off unless switched on, there or

@@ -135,6 +135,31 @@ kept in ClearStart's settings file.
 To draw all the tiles bigger or smaller, use **Settings → Start menu → Pinned tile scale**
 (70% to 150%). Bigger tiles fit fewer across.
 
+## Apps pinned in Windows
+
+**Pin to Start** in File Explorer, and elsewhere in Windows, pins to Windows' own Start menu, not
+to ClearStart's. ClearStart follows it: what is pinned there while ClearStart runs is pinned in
+this menu too, after the other tiles, a few seconds later. That is the way to pin a program that
+is not in the list of apps, such as one that runs from the folder it was downloaded to:
+right-click its file in File Explorer and choose **Pin to Start**.
+
+- It follows what is pinned from now on. What was in Windows' Start menu before is left alone. To
+  pin that too, click **Bring them over** beside **Apps pinned there already**, under **Settings →
+  Start menu → Apps pinned in Windows**. It pins each app that is not pinned here yet, after the
+  others; an app that is here already under the same name is left out.
+- It only adds. An app unpinned here stays in Windows' Start menu, and one unpinned there stays
+  here. An app unpinned here does not come back by itself: unpin it in Windows and pin it there
+  again to bring it back.
+- An app pinned in Windows while ClearStart was not running comes over when ClearStart starts.
+- With [pinned apps chosen for each monitor](#pinned-apps-on-each-monitor), an app that comes over
+  shows on every monitor.
+- Windows pins an app itself now and then, after an update for one. That comes over too: unpin it
+  here, or switch the following off.
+
+To switch it off, turn off **Pin here what is pinned to Windows' Start menu** on the same page.
+While it is on, ClearStart asks Windows for its list when ClearStart starts and each time Windows
+changes it, which takes about a second.
+
 ## Pinned apps on each monitor
 
 The menu shows every pinned app wherever it opens. To show some on one monitor and others on
