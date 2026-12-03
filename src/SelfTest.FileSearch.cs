@@ -149,6 +149,10 @@ internal static partial class SelfTest
             Expect(files[0].Where == FileSearch.Where(program) && files[0].Where.EndsWith("files to find", StringComparison.Ordinal)
                 && files[0].IsProgram && files[1].IsFolder && !files[2].IsProgram && !files[2].IsFolder,
                 "each says the folder it is in, and is known as a program, a folder or another file");
+            // The rows are made away from this thread. What the menu shows of them is asked for on it.
+            bool icons = await WaitUntilAsync(() => files.All(file => file.Item.LargeIcon != null), 3000);
+            Expect(icons && files[0].Name.StartsWith("Zzqf tool", StringComparison.Ordinal),
+                "each row, made away from the menu's thread, has its name and its icon");
 
             // Typed on while a search runs: its answer, for what was typed before, is dropped, and it looks again.
             var tool = files[0];

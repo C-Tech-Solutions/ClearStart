@@ -497,9 +497,10 @@ public partial class StartMenuView : UserControl
     }
 
     /// <summary>
-    /// Looks for the files that go with what is typed, and shows them. One search at a time: if more was typed while
-    /// it ran, its answer is for something else and is dropped, and it looks again for what is typed now: at once
-    /// when the pause after the typing is over, and when that pause ends otherwise.
+    /// Looks for the files that go with what is typed, and shows them. The index is asked and the rows are made off
+    /// this thread: either can wait on a disk or a share. One search at a time: if more was typed while it ran, its
+    /// answer is for something else and is dropped, and it looks again for what is typed now: at once when the pause
+    /// after the typing is over, and when that pause ends otherwise.
     /// </summary>
     private async void FindNow()
     {
@@ -512,16 +513,15 @@ public partial class StartMenuView : UserControl
             {
                 string query = _query;
                 var find = FindFiles;
-                var found = await Task.Run(() => find(query));
-                if (_detached) return;
-                if (query != _query)
+                var rows = await Task.Run(() => FileSearch.Rows(find(query), query));
+                if (_detached || query != _query)
                 {
+                    foreach (var row in rows) row.Dispose();
+                    if (_detached) return;
                     if (_findSoon.IsEnabled) break;   // still typing: the search starts when the typing pauses
                     continue;
                 }
-                ShowFiles(found == null
-                    ? new List<FoundFile>()
-                    : FileSearch.Best(found, query, FileSearch.Tried, FileSearch.AppFolders()));
+                ShowFiles(rows);
                 break;
             }
         }
@@ -537,18 +537,21 @@ public partial class StartMenuView : UserControl
     }
 
     /// <summary>
-    /// Puts the best of the files found below the other results: as many as the menu shows, one that is gone since
-    /// the index last looked leaving its row to the next. One shown already keeps its row, and its icon.
+    /// Puts the rows made for the files found below the other results. A file shown already keeps the row it has,
+    /// and its icon; the row made for it again is let go of.
     /// </summary>
-    private void ShowFiles(List<FoundFile> found)
+    private void ShowFiles(List<FileResult> rows)
     {
         var before = _files.ToDictionary(file => file.Path, StringComparer.OrdinalIgnoreCase);
         var now = new List<FileResult>();
-        foreach (var file in found)
+        foreach (var row in rows)
         {
-            if (now.Count == FileSearch.Shown) break;
-            if (before.Remove(file.Path, out var shown)) now.Add(shown);
-            else if (FileResult.Of(file) is { } made) now.Add(made);
+            if (before.Remove(row.Path, out var shown))
+            {
+                now.Add(shown);
+                row.Dispose();
+            }
+            else now.Add(row);
         }
         bool same = now.SequenceEqual(_files);
         _files.Clear();

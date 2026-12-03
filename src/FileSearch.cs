@@ -48,7 +48,10 @@ internal sealed class FileResult : IDisposable
 
     public bool IsProgram { get; }
 
-    /// <summary>Null when Windows cannot show it: deleted or moved since the index last looked.</summary>
+    /// <summary>
+    /// Null when Windows cannot show it: deleted or moved since the index last looked. Asks Windows about the file,
+    /// so not for the UI's thread.
+    /// </summary>
     public static FileResult? Of(FoundFile found)
     {
         ShellItem? item = null;
@@ -238,6 +241,23 @@ internal static class FileSearch
             .Take(most)
             .Select(match => match.File)
             .ToList();
+    }
+
+    /// <summary>
+    /// The start menu's rows for what the index found: the best of it, as many as the menu shows, one that is gone
+    /// since the index last looked leaving its row to the next. Windows is asked about each file, and is slow to
+    /// answer for one on a share that cannot be reached, so not for the UI's thread.
+    /// </summary>
+    internal static List<FileResult> Rows(List<FoundFile>? found, string query)
+    {
+        var rows = new List<FileResult>();
+        if (found == null) return rows;
+        foreach (var file in Best(found, query, Tried, AppFolders()))
+        {
+            if (rows.Count == Shown) break;
+            if (FileResult.Of(file) is { } row) rows.Add(row);
+        }
+        return rows;
     }
 
     /// <summary>
