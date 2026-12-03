@@ -354,6 +354,7 @@ one whose files are named differently.
 | `StartMenuView.xaml`, `.cs` | Search, all apps, pinned tiles and the list of places, the order they go in, and which pinned tiles show on the monitor it is open on |
 | `AppCatalog.cs` | The list of every app on the PC |
 | `Launcher.cs` | Opening apps, files and commands |
+| `FileSearch.cs` | Files and folders for the start menu's search, from Windows' search index |
 
 **Settings, weather and the rest**
 
