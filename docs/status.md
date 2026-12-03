@@ -158,12 +158,12 @@ as each one says:
   answer for what was typed before dropped, a file gone since left out, the right-click menus of
   a program, a document and a folder, a program pinned and unpinned from its menu, and a command
   that nothing else matches left for Enter. It also asks the test PC's real index, and keeps
-  only how many it found: none for a word no file has, in half a second, and sixty for a common
-  two-letter beginning, in under a second and a half. On another PC the same question, asked
-  outside ClearStart, was answered in under half a second. On a test PC's real desktop a script
-  that types and clicks for real found made-up files from the menu, opened one by a click and
-  one by Enter, pinned and unpinned one from its right-click menu, and dragged one onto the
-  pins. None of this has been tried by hand yet.
+  only how many it found: none for a word no file has, in under half a second, and the three
+  hundred it asks for, for a common two-letter beginning, in under a second. On another PC the
+  same question, asked outside ClearStart, was answered in under half a second. On a test PC's
+  real desktop a script that types and clicks for real found made-up files from the menu, opened
+  one by a click and one by Enter, pinned and unpinned one from its right-click menu, and
+  dragged one onto the pins. None of this has been tried by hand yet.
 - **Apps open on the clicked monitor:** an app opened from a bar's button, or from the start
   menu's tiles and list, opens on that monitor. Windows is asked to open it there, and for half a
   minute the app's new windows that open on another monitor are moved there. An app that keeps to
