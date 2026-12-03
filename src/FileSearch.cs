@@ -78,8 +78,12 @@ internal static class FileSearch
     /// <summary>How many files and folders the start menu shows.</summary>
     public const int Shown = 8;
 
-    /// <summary>How many the index is asked for. Its own order is poor, so the best are picked from more.</summary>
-    private const int Asked = 60;
+    /// <summary>
+    /// How many the index is asked for. Its own order is poor, so the best are picked from more; and its first rows
+    /// can be ones that are not shown (hidden files such as desktop.ini, the Start menu's own shortcuts), which
+    /// must not use up what is asked for. Asking for this many takes the index hardly longer than for a few.
+    /// </summary>
+    private const int Asked = 300;
 
     /// <summary>The longest the index is waited for, in seconds.</summary>
     private const int Wait = 5;
