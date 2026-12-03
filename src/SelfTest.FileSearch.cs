@@ -59,6 +59,11 @@ internal static partial class SelfTest
             "names that start with what is typed come first, and among them a program, then a folder, then the rest; " +
             $"each file once, and none from the Start menu's folders: {Best(8)}");
         Expect(Best(2) == "Tool.exe, Toolbox", "only the best are kept");
+        var dotted = new List<FoundFile> { new(@"C:\Stuff\my tool.exe", true), new(@"C:\Stuff\Tool.exe", false) };
+        string withExtension = string.Join(", ",
+            FileSearch.Best(dotted, "tool.exe", 8, Array.Empty<string>()).Select(file => file.FileName));
+        Expect(withExtension == "Tool.exe, my tool.exe",
+            $"a name typed with its extension comes first as well: {withExtension}");
 
         const string home = @"C:\Users\me";
         Expect(FileSearch.Where(@"C:\Users\me\Downloads\a.exe", home) == "Downloads"
@@ -117,6 +122,7 @@ internal static partial class SelfTest
         using var first = new ManualResetEventSlim(false);
         using var second = new ManualResetEventSlim(false);
         using var held = new ManualResetEventSlim(false);
+        using var early = new ManualResetEventSlim(false);
         bool detached = false;
         List<string>? lines = null;
         try
@@ -178,6 +184,24 @@ internal static partial class SelfTest
             Expect(meanwhile == "Zzqf tool.exe" && settled && Found() == "Zzqf tool.exe"
                 && ReferenceEquals(menu.FoundFiles.FirstOrDefault(), tool),
                 $"the answer for what was typed before is not shown: {meanwhile}, then {Found()}");
+
+            // An answer that is out of date before the pause after the typing is over: the next search waits for
+            // the pause, and runs once.
+            Respond(query =>
+            {
+                if (query == "zzqf no") early.Wait(5000);
+                return Answer(query);
+            });
+            before = Asked();
+            menu.SetQuery("zzqf no");
+            running = await WaitUntilAsync(() => Asked() == before + 1, 2000);
+            menu.SetQuery("zzqf not");
+            early.Set();
+            settled = await SettledAsync();
+            await Task.Delay(400);
+            Expect(running && settled && AskedFor(before) == "\"zzqf no\", \"zzqf not\"" && Found() == "Zzqf notes.txt",
+                $"an answer out of date before the typing pauses: the files are asked for once more, not twice: {AskedFor(before)}");
+            Respond(Answer);
 
             before = Asked();
             menu.SetQuery("");
@@ -288,6 +312,7 @@ internal static partial class SelfTest
             first.Set();
             second.Set();
             held.Set();
+            early.Set();
             settings.SearchFiles = searchFiles;
             if (host.Pins.IsPinnedToStart(program)) host.Pins.UnpinFromStart(program);
             if (!detached) menu.Detach();

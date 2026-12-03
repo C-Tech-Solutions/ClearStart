@@ -498,7 +498,8 @@ public partial class StartMenuView : UserControl
 
     /// <summary>
     /// Looks for the files that go with what is typed, and shows them. One search at a time: if more was typed while
-    /// it ran, its answer is for something else and is dropped, and it looks again for what is typed now.
+    /// it ran, its answer is for something else and is dropped, and it looks again for what is typed now: at once
+    /// when the pause after the typing is over, and when that pause ends otherwise.
     /// </summary>
     private async void FindNow()
     {
@@ -513,7 +514,11 @@ public partial class StartMenuView : UserControl
                 var find = FindFiles;
                 var found = await Task.Run(() => find(query));
                 if (_detached) return;
-                if (query != _query) continue;
+                if (query != _query)
+                {
+                    if (_findSoon.IsEnabled) break;   // still typing: the search starts when the typing pauses
+                    continue;
+                }
                 ShowFiles(found == null
                     ? new List<FoundFile>()
                     : FileSearch.Best(found, query, FileSearch.Shown, FileSearch.AppFolders()));

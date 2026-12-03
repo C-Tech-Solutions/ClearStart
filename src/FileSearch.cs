@@ -231,8 +231,9 @@ internal static class FileSearch
     }
 
     /// <summary>
-    /// How well a file's name matches, as <see cref="StartMenuView.Rank"/> has it for the name without its extension;
-    /// 5 to 9 when only the name with its extension matches; 10 when the words typed are in it apart.
+    /// How well a file's name matches, as <see cref="StartMenuView.Rank"/> has it for the name without its extension,
+    /// or for the whole name when that is what was typed or begins with it ("tool.exe" typed for Tool.exe); 7 to 9
+    /// when the name matches further in and only with its extension; 10 when the words typed are in it apart.
     /// </summary>
     private static int RankOf(FoundFile file, string typed)
     {
@@ -241,7 +242,7 @@ internal static class FileSearch
         int rank = StartMenuView.Rank(bare, typed);
         if (rank >= 0) return rank;
         rank = StartMenuView.Rank(name, typed);
-        return rank >= 0 ? 5 + rank : 10;
+        return rank < 0 ? 10 : rank <= 1 ? rank : 5 + rank;
     }
 
     /// <summary>Whether a file found for something typed before still goes with what is typed now.</summary>
