@@ -151,7 +151,10 @@ as each one says:
   after a read that fails, and none after it is stopped. On one PC the same code read Windows'
   real list, outside ClearStart, in a third of a second. On the test PC, where the self-test is
   run from a remote command line, Windows gives no list, so the self-test has not read a real
-  one. No app has been pinned in Windows under a running ClearStart with it yet.
+  one. On that PC's real desktop ClearStart read Windows' real list when it started, and a
+  made-up program pinned from File Explorer's right-click menu, by a script that clicks for
+  real, was pinned in ClearStart's menu within four seconds. None of this has been tried by hand
+  yet, and **Bring them over** has not been clicked on a real desktop.
 - **Pinned apps on each monitor in the start menu:** with **Settings → Start menu → Choose the
   pinned apps for each monitor** on, the menu shows on each monitor the pinned tiles chosen for it,
   chosen on that page or in the menu's right-click menus. It is off unless switched on, there or
