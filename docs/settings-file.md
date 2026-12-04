@@ -96,7 +96,7 @@ Keys are written here with a dot: `taskbar.edge` is the `edge` key inside the `t
 | `startMenu.width`, `startMenu.height` | `940`, `640` | Menu size |
 | `startMenu.order` | left out | The three parts that sit side by side, from left to right: `apps`, `pinned` and `places`, each once, such as `["places", "pinned", "apps"]`. Left out, or with a part missing or named twice, the order is `apps`, `pinned`, `places`, or `places` first when `startMenu.placesSide` is `left`. A name that is not one of the three is an error: the file is not read until it is fixed, as with a misspelled choice anywhere in it |
 | `startMenu.searchBox` | `top` | The search box above the three parts (`top`) or below them (`bottom`) |
-| `startMenu.searchFiles` | `true` | The search also finds [files and folders by name](start-menu.md#using-it), from Windows' search index. `false` leaves them out. The settings window has no switch for it |
+| `startMenu.searchFiles` | `true` | The search also finds [files and folders by name](start-menu.md#using-it), from Windows' search index. `false` leaves them out. The switch is **Find files and folders too**, on the Start menu page of the settings window |
 | `startMenu.appsWidth` | `270` | Width of the list of apps, 200 to 420. A narrow menu narrows it further, to leave room for the pinned tiles |
 | `startMenu.appearance`, `startMenu.tint` | `acrylic`, `#CC1C1C1C` | Menu background, written the same way as the taskbar's |
 | `startMenu.takeOverWinKey` | `true` | Win key and Ctrl+Esc open this menu (live mode only) |

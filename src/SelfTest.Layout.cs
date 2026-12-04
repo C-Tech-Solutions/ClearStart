@@ -204,7 +204,10 @@ internal static partial class SelfTest
                 // The drawing of the menu above the rows. It shows the settings, and a part dragged in it moves the
                 // others along to make room. Nothing changes until it is let go, and nothing at all after a click or a
                 // drag called off. Its own methods stand in for the mouse, which a test cannot move.
-                page.ScrollForTest(430);
+                // The pictures are scrolled to the Layout group, wherever the rows above it put it.
+                var layoutGroup = Inside<TextBlock>(page).FirstOrDefault(text => text.Text == "Layout");
+                double layoutAt = layoutGroup == null ? 430 : Math.Max(0, layoutGroup.TranslatePoint(new Point(), page).Y - 24);
+                page.ScrollForTest(layoutAt);
                 var sketch = Inside<LayoutSketch>(page).FirstOrDefault();
                 if (sketch == null)
                 {
@@ -275,7 +278,7 @@ internal static partial class SelfTest
                 ExpectRows("the pinned apps moved to the left and the search box below",
                     "All apps Right, Pinned apps Left, Places Middle, Search box Bottom", "Pinned Places Apps");
                 if (settings.SearchBox != Bottom) Fail("the settings page did not put the search box below");
-                page.ScrollForTest(430);
+                page.ScrollForTest(layoutAt);
                 await Task.Delay(200);
                 pageStage.Save(Path.Combine(directory, "settings-startmenu-layout.png"));
 
@@ -341,11 +344,15 @@ internal static partial class SelfTest
     /// <summary>The choices of the settings row with this title, in the order they are shown.</summary>
     private static List<RadioButton> Pills(SettingsView page, string row)
     {
-        var line = Inside<Grid>(page).FirstOrDefault(grid => grid.Children.Count == 2
-            && grid.Children[0] is StackPanel { Children.Count: > 0 } caption
-            && caption.Children[0] is TextBlock title && title.Text == row);
+        var line = RowTitled(page, row);
         return line == null ? new List<RadioButton>() : Inside<RadioButton>(line).ToList();
     }
+
+    /// <summary>The settings row with this title: what it is on the left, its control on the right.</summary>
+    private static Grid? RowTitled(SettingsView page, string row) =>
+        Inside<Grid>(page).FirstOrDefault(grid => grid.Children.Count == 2
+            && grid.Children[0] is StackPanel { Children.Count: > 0 } caption
+            && caption.Children[0] is TextBlock title && title.Text == row);
 
     private static IEnumerable<T> Inside<T>(DependencyObject root) where T : DependencyObject
     {

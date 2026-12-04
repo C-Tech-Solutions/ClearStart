@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace ClearStart;
 
@@ -259,15 +262,44 @@ internal static partial class SelfTest
                     "is not shown, and is shown once more is typed");
             }
 
-            settings.SearchFiles = false;
-            Respond(Answer);
-            before = Asked();
-            menu.SetQuery("zzqf");
-            waiting = menu.LookingForFiles;
-            await Task.Delay(400);
-            Expect(!waiting && Asked() == before && menu.FoundFiles.Count == 0,
-                "with startMenu.searchFiles off in the settings file, files are not looked for");
-            settings.SearchFiles = true;
+            // The switch for it on the settings window's Start menu page, and the settings file's own word for it.
+            Expect(Settings.Parse("{}").StartMenu.SearchFiles
+                && !Settings.Parse("""{"startMenu":{"searchFiles":false}}""").StartMenu.SearchFiles,
+                "files are looked for unless the settings file has startMenu.searchFiles as false");
+            var page = new SettingsView(host, SettingsPage.StartMenu) { Width = 880, Height = 700 };
+            var pageStage = new Stage(page, 880, 700);
+            try
+            {
+                await Task.Delay(400);
+                var row = RowTitled(page, "Find files and folders too");
+                var toggle = row == null ? null : Inside<CheckBox>(row).FirstOrDefault();
+                Expect(toggle?.IsChecked == true, "the settings page has a switch for the files, and it is on");
+                // A click, as far as the page can tell: the box has its new state by the time it hears of one.
+                void Flip(bool on)
+                {
+                    if (toggle == null) return;
+                    toggle.IsChecked = on;
+                    toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                }
+
+                Flip(false);
+                Respond(Answer);
+                before = Asked();
+                menu.SetQuery("zzqf");
+                waiting = menu.LookingForFiles;
+                await Task.Delay(400);
+                Expect(!settings.SearchFiles && !waiting && Asked() == before && menu.FoundFiles.Count == 0,
+                    "switched off on the settings page, files are not looked for");
+                pageStage.Save(Path.Combine(directory, "settings-startmenu-search.png"));
+
+                Flip(true);
+                Expect(settings.SearchFiles && toggle?.IsChecked == true, "switched on again there, the setting is on again");
+            }
+            finally
+            {
+                pageStage.Close();
+                settings.SearchFiles = true;
+            }
 
             // The right-click menu of each kind. Nothing is opened.
             menu.SetQuery("");

@@ -85,8 +85,9 @@ choose **Pin to Start** to keep it among the tiles.
 - A command you type is still what Enter runs. A path or an address (anything with `\`, `/` or `:`
   in it) is not looked for among the files. When no app or setting matches the name of a program
   Windows runs by itself, such as `dxdiag`, a file found for it is not shown.
-- To leave files out of the search, set `startMenu.searchFiles` to `false` in the
-  [settings file](settings-file.md).
+- To leave files out of the search, switch off **Find files and folders too** under
+  **Settings → Start menu → Search**. The search then finds apps and Windows' settings and tools
+  only, as it did before.
 
 For the web, and for words inside files, click the [search button](taskbar.md#the-search-button)
 next to Start, which opens Windows Search.

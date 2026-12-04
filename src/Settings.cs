@@ -593,7 +593,8 @@ public sealed class StartMenuSettings
 
     /// <summary>
     /// Whether a search also finds files and folders by name, as Windows' own Start menu does, from the index Windows
-    /// keeps (see <see cref="FileSearch"/>). Off: apps and Windows settings only.
+    /// keeps (see <see cref="FileSearch"/>). Off: apps and Windows settings only. The settings window's Start menu
+    /// page has the switch.
     /// </summary>
     public bool SearchFiles { get; set; } = true;
 
