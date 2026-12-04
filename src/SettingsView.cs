@@ -538,7 +538,7 @@ internal sealed partial class SettingsView : UserControl
             () => Settings.Current.StartMenu.Tint, value => Settings.Current.StartMenu.Tint = value,
             StartMenuTint, SettingsChange.StartMenu);
 
-        var page = NewPage("Start menu", "How the menu opens, its size, its layout and its look, the pinned apps on each monitor, and the list of places.");
+        var page = NewPage("Start menu", "How the menu opens, its size, its layout and its look, the apps pinned in Windows, the pinned apps on each monitor, and the list of places.");
         page.Children.Add(Group("Opening"));
         page.Children.Add(Row("Open with the Windows key",
             "Only while ClearStart has taken the place of the Windows taskbar, not in a preview",
@@ -582,6 +582,35 @@ internal sealed partial class SettingsView : UserControl
                 value => $"{value:0} px", SettingsChange.StartMenu)));
         page.Children.Add(Hint("Choosing a place for a part in the rows swaps it with the part that was there. " +
             "Dragging it in the drawing moves the others along to make room."));
+
+        // What is pinned to Windows' own Start menu, as File Explorer's "Pin to Start" does. The host follows it, and
+        // brings the rest over when asked: that reads Windows' list, which takes a second, so the line says so meanwhile.
+        page.Children.Add(Group("Apps pinned in Windows"));
+        page.Children.Add(Row("Pin here what is pinned to Windows' Start menu",
+            "An app pinned there from now on, with Pin to Start in File Explorer for one, is pinned here too, a few seconds later",
+            Toggle(() => StartMenu.FollowWindowsPins, value => StartMenu.FollowWindowsPins = value, SettingsChange.StartMenu)));
+        var broughtOver = Small("");
+        broughtOver.Margin = new Thickness(0, 0, 12, 0);
+        broughtOver.VerticalAlignment = VerticalAlignment.Center;
+        var bringOver = new StackPanel { Orientation = Orientation.Horizontal };
+        bringOver.Children.Add(broughtOver);
+        bringOver.Children.Add(Button("Bring them over", () =>
+        {
+            broughtOver.Text = "Reading Windows' Start menu…";
+            _host.BringOverWindowsStartPins(added =>
+            {
+                broughtOver.Text = added switch
+                {
+                    null => "Windows' Start menu could not be read",
+                    0 => "Nothing new to bring over",
+                    1 => "1 app brought over",
+                    _ => $"{added} apps brought over",
+                };
+                LoadValues();
+            });
+        }));
+        page.Children.Add(Row("Apps pinned there already",
+            "Pins the apps in Windows' Start menu that are not pinned here yet, after the others", bringOver));
 
         page.Children.Add(Group("Pinned apps on each monitor"));
         page.Children.Add(Row("Choose the pinned apps for each monitor",

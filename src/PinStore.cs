@@ -913,6 +913,38 @@ internal sealed class PinStore
         return added;
     }
 
+    /// <summary>
+    /// Pins these to Start after the other tiles, in their order, leaving out each one that is pinned there already: by
+    /// the same path, or as the same program under the same name (see <see cref="BringOver"/>). They are the apps pinned
+    /// to Windows' own Start menu, which are pinned on no monitor in particular: with the pinned apps chosen for each
+    /// monitor, a monitor with a choice of its own shows them too. Returns the pins it made.
+    /// </summary>
+    internal IReadOnlyList<PinnedItem> BringOverToStart(IEnumerable<string> paths)
+    {
+        var added = new List<PinnedItem>();
+        foreach (string path in paths)
+        {
+            if (string.IsNullOrWhiteSpace(path) || FindStart(path) != null) continue;
+            var pin = Create(path, taskbar: false);
+            if (pin == null) continue;
+            if (StartPins.Any(other => SameApp(other, pin)))
+            {
+                pin.Item.Dispose();
+                continue;
+            }
+            if (added.Count == 0) EnsurePlaced();
+            var after = AfterLast();
+            _start.Add(pin);
+            pin.Spot = FreeSpot(pin.Size, after);
+            added.Add(pin);
+        }
+        if (added.Count == 0) return added;
+        if (Settings.Current.StartMenu.PinsPerMonitor)
+            Settings.Current.Taskbar.ShowStartPinsEverywhere(added.Select(pin => pin.Path).ToList());
+        PersistStart();
+        return added;
+    }
+
     private static bool SameApp(PinnedItem one, PinnedItem other) =>
         string.Equals(one.Name, other.Name, StringComparison.CurrentCultureIgnoreCase) &&
         one.AppKeys.Intersect(other.AppKeys, StringComparer.OrdinalIgnoreCase).Any();

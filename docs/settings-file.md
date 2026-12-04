@@ -100,6 +100,8 @@ Keys are written here with a dot: `taskbar.edge` is the `edge` key inside the `t
 | `startMenu.appearance`, `startMenu.tint` | `acrylic`, `#CC1C1C1C` | Menu background, written the same way as the taskbar's |
 | `startMenu.takeOverWinKey` | `true` | Win key and Ctrl+Esc open this menu (live mode only) |
 | `startMenu.pinned` | `null` | Pinned tiles. `null` follows what is pinned in Windows |
+| `startMenu.followWindowsPins` | `true` | Pin here what gets pinned to Windows' own Start menu, as **Pin to Start** in File Explorer does. See [apps pinned in Windows](start-menu.md#apps-pinned-in-windows) |
+| `startMenu.windowsPinsSeen` | left out | What was in Windows' Start menu when ClearStart last read it, so that only what is pinned there later comes over. ClearStart writes it. Taken out, the next read starts afresh and pins nothing |
 | `startMenu.pinFolders` | `null` | The folders among the pinned tiles: each a `name`, the `items` in it (paths from `pinned`) and the `size` of its tile |
 | `startMenu.tileSizes` | `null` | The size of each pinned tile that is not medium, by its path: `small`, `wide` or `large` |
 | `startMenu.pinScale` | `100` | How big the pinned tiles are drawn, 70 to 150 percent |

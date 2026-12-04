@@ -353,6 +353,7 @@ one whose files are named differently.
 | `StartMenuWindow.cs` | The window, and where it opens |
 | `StartMenuView.xaml`, `.cs` | Search, all apps, pinned tiles and the list of places, the order they go in, and which pinned tiles show on the monitor it is open on |
 | `AppCatalog.cs` | The list of every app on the PC |
+| `WindowsStartPins.cs` | What is pinned to Windows' own Start menu: asking Windows for the list, and watching for new pins |
 | `Launcher.cs` | Opening apps, files and commands |
 
 **Settings, weather and the rest**

@@ -347,6 +347,7 @@ internal sealed class ShellHost : IDisposable
             Apps.Load();
             Log.Info($"App list read ({Apps.Apps.Count} apps so far), {StartTiming.Describe()}");
             PrepareStartMenuWhenIdle();
+            FollowWindowsStartPins();
         }));
         if (Mode == HostMode.Live)
         {
@@ -1590,6 +1591,100 @@ internal sealed class ShellHost : IDisposable
         ShowStartTileOn(device, pin, true);
     }
 
+    // ------------------------------------------------------------------ pins from Windows' own Start menu
+    //
+    // File Explorer's "Pin to Start" pins to Windows' Start menu, not to ClearStart's. While startMenu.followWindowsPins
+    // is on, what is pinned there from now on is pinned here too: Windows' list is read when it changes, and once after
+    // startup for what was pinned while ClearStart was not running (see WindowsStartPins).
+
+    private WindowsStartPinWatch? _windowsPins;
+
+    /// <summary>
+    /// Starts following Windows' Start pins or stops, as the settings say. It starts once the bars and the app list
+    /// are there, and not in a self-test, which must not change the pins by itself.
+    /// </summary>
+    private void FollowWindowsStartPins()
+    {
+        if (_disposed || Mode == HostMode.SelfTest || !Apps.Loaded) return;
+        // Not over a settings file that could not be read: what is in use then is only the defaults, and following
+        // pins and saves on its own. It starts once the file can be read again, which comes by here.
+        if (Settings.ReadFailed) return;
+        var start = Settings.Current.StartMenu;
+        if (start.FollowWindowsPins)
+        {
+            if (_windowsPins != null) return;
+            _windowsPins = new WindowsStartPinWatch(WindowsStartPins.Read, WindowsStartPinsRead, _dispatcher);
+            _windowsPins.ReadNow();
+            return;
+        }
+
+        _windowsPins?.Dispose();
+        _windowsPins = null;
+        // Switched on again, it starts from what is pinned in Windows then, not from a list that has gone stale.
+        if (start.WindowsPinsSeen == null) return;
+        start.WindowsPinsSeen = null;
+        SaveSettings();
+    }
+
+    /// <summary>Windows' Start pins as just read: the ones new there since the last time are pinned here.</summary>
+    internal void WindowsStartPinsRead(IReadOnlyList<string> pins)
+    {
+        var start = Settings.Current.StartMenu;
+        if (_disposed || !start.FollowWindowsPins) return;
+        bool first = start.WindowsPinsSeen == null;
+        var (fresh, seen) = WindowsStartPins.Follow(start.WindowsPinsSeen, pins);
+        if (seen != null) start.WindowsPinsSeen = seen;
+        var added = fresh.Count > 0 ? Pins.BringOverToStart(fresh) : Array.Empty<PinnedItem>();
+        // Pinning them saved the settings, with the list seen.
+        if (added.Count == 0 && seen != null) SaveSettings();
+        if (first)
+        {
+            Log.Info($"Windows' Start menu has {pins.Count} pinned apps: the ones pinned there from now on are pinned here too");
+        }
+        else if (fresh.Count > 0)
+        {
+            Log.Info($"Pinned in Windows' Start menu: {fresh.Count} new there, {added.Count} pinned here" +
+                (added.Count > 0 ? ": " + string.Join(", ", added.Select(pin => pin.Name)) : ""));
+        }
+    }
+
+    /// <summary>
+    /// Pins every app in Windows' Start menu that is not pinned here yet, after the others, and then says how many it
+    /// pinned: null when Windows' pins could not be read. Reading them takes a second, off this thread.
+    /// </summary>
+    public async void BringOverWindowsStartPins(Action<int?> done)
+    {
+        List<string>? pins = null;
+        try
+        {
+            pins = await Task.Run(WindowsStartPins.Read);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Windows' Start pins could not be read: " + ex.Message);
+        }
+        if (_disposed) return;
+        int? added = null;
+        try
+        {
+            if (pins != null)
+            {
+                var start = Settings.Current.StartMenu;
+                // They have all been seen now, the ones that were pinned here already too. Said before they are
+                // pinned, because pinning saves the settings.
+                if (start.FollowWindowsPins && pins.Count > 0) start.WindowsPinsSeen = pins;
+                added = Pins.BringOverToStart(pins).Count;
+                if (added == 0 && start.FollowWindowsPins) SaveSettings();
+                Log.Info($"Windows' Start pins brought over: {added} of {pins.Count} pinned here");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Could not bring over Windows' Start pins", ex);
+        }
+        Ui.Safe(() => done(added), "Showing how many of Windows' Start pins came over");
+    }
+
     /// <summary>
     /// The same as Win+D: puts every window away to show the desktop, and brings them back the next time.
     /// </summary>
@@ -1667,6 +1762,7 @@ internal sealed class ShellHost : IDisposable
         {
             RenewStartMenu();
             UpdateWinKeyHook();
+            FollowWindowsStartPins();
         }
         if (what.HasFlag(SettingsChange.Bars)) _rebuildPending = true;
         if (what.HasFlag(SettingsChange.Updates)) Updates.SettingsChanged();
@@ -1824,6 +1920,7 @@ internal sealed class ShellHost : IDisposable
             RenewStartMenu();
             RebuildBars();
             UpdateWinKeyHook();
+            FollowWindowsStartPins();
             Weather.SettingsChanged();
             Updates.SettingsChanged();
             _settingsWindow?.Reload();
@@ -1914,6 +2011,7 @@ internal sealed class ShellHost : IDisposable
         Step("close the settings window", () => { _settingsWindow?.Close(); _settingsWindow = null; });
         Step("stop the weather and network watchers", () => { Weather.Dispose(); Network.Dispose(); });
         Step("stop the update checks", Updates.Dispose);
+        Step("stop following Windows' Start pins", () => { _windowsPins?.Dispose(); _windowsPins = null; });
         Step("close the start menu", CloseStartMenu);
         Step("close the window previews", ClosePreviews);
         Step("signal shutdown", () => Shell.AppBarManager.SignalGracefulShutdown());

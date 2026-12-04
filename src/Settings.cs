@@ -447,6 +447,19 @@ public sealed class TaskbarSettings
     }
 
     /// <summary>
+    /// Adds pins to every monitor's own choice of start menu tiles: the ones pinned on no monitor in particular, as
+    /// those brought over from Windows' Start menu are. A monitor without a choice shows every pin as it is.
+    /// </summary>
+    public void ShowStartPinsEverywhere(IReadOnlyCollection<string> pins)
+    {
+        foreach (var monitor in Monitors.Values)
+        {
+            if (monitor?.StartPins is not { } chosen) continue;
+            chosen.AddRange(pins.Where(pin => !chosen.Contains(pin, StringComparer.OrdinalIgnoreCase)).ToList());
+        }
+    }
+
+    /// <summary>
     /// True when the settings ask for a bar on a monitor. Asking for none at all is not honoured: see
     /// ShellHost.ScreensWithBars.
     /// </summary>
@@ -618,6 +631,19 @@ public sealed class StartMenuSettings
     /// none put anywhere yet: the tiles go in order, row by row, until the first change gives each the place it is shown at.
     /// </summary>
     public Dictionary<string, TilePlace?>? TilePlaces { get; set; }
+
+    /// <summary>
+    /// On: an app pinned to Windows' own Start menu from now on, with File Explorer's "Pin to Start" for one, is pinned
+    /// here too (see <see cref="WindowsStartPins"/>).
+    /// </summary>
+    public bool FollowWindowsPins { get; set; } = true;
+
+    /// <summary>
+    /// Windows' Start pins as ClearStart last saw them, which is how it tells the ones pinned there since. Kept by
+    /// ClearStart while <see cref="FollowWindowsPins"/> is on; null = not seen yet.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? WindowsPinsSeen { get; set; }
 
     /// <summary>How big the pinned tiles are drawn, in percent of their usual size. 70 to 150.</summary>
     public int PinScale { get; set; } = 100;
