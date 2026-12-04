@@ -142,8 +142,8 @@ as each one says:
 
 - **Setup's boxes, all ticked to begin with:** the box for the Windows-key helper is ticked like
   the other two, and Setup starts from ticked boxes every time it is run by hand, where it used to
-  bring back what the last install had. After an update that showed **Start ClearStart when I sign
-  in** unticked, because the updater runs Setup with that box off. The installer script compiles.
+  bring back what the last install had. That left **Start ClearStart when I sign in** unticked
+  after an update, because the updater runs Setup with that box off. The installer script compiles.
   Setup's page has not been opened with this change, and no install has been run with it.
 - **Apps pinned to Windows' Start menu:** an app pinned there while ClearStart runs, as **Pin to
   Start** in File Explorer pins it, is pinned in ClearStart's menu too, and **Bring them over** on
