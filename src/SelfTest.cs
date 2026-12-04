@@ -1423,6 +1423,16 @@ internal static partial class SelfTest
                     {
                         errors.Add("Menu fit: " + ex);
                     }
+                    // Files found by the search, on a menu of its own with a finder of the self-test's own: none of the
+                    // PC's files is shown, and nothing is opened.
+                    try
+                    {
+                        report["fileSearch"] = await CheckFileSearchAsync(host, directory, errors);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add("File search: " + ex);
+                    }
                 }
                 finally
                 {

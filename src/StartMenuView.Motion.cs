@@ -86,6 +86,7 @@ public partial class StartMenuView
             {
                 PinnedItem => jumbo ? "Item.JumboIcon" : "Item.ExtraLargeIcon",
                 ShellItem => nameof(ShellItem.ExtraLargeIcon),
+                FileResult => "Item.ExtraLargeIcon",
                 _ => null,
             };
             if (large != null)

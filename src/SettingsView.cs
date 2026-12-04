@@ -544,6 +544,11 @@ internal sealed partial class SettingsView : UserControl
             "Only while ClearStart has taken the place of the Windows taskbar, not in a preview",
             Toggle(() => StartMenu.TakeOverWinKey, value => StartMenu.TakeOverWinKey = value, SettingsChange.StartMenu)));
 
+        page.Children.Add(Group("Search"));
+        page.Children.Add(Row("Find files and folders too",
+            "By name, from Windows' search index, below the apps and settings. Off: apps and Windows settings only",
+            Toggle(() => StartMenu.SearchFiles, value => StartMenu.SearchFiles = value, SettingsChange.StartMenu)));
+
         page.Children.Add(Group("Size"));
         page.Children.Add(Row("Width",
             "The widest the menu gets. With fewer pinned tiles across it is narrower, as wide as they need",
