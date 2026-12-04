@@ -26,6 +26,8 @@ internal static partial class SelfTest
         Expect(Words("  my-file (2).TXT ") == "my|file|2|TXT", "the words of what is typed are its runs of letters and digits");
         Expect(Words("a b c d e f g h") == "a|b|c|d|e|f", "no more than six words are asked for");
         Expect(Words(new string('x', 100)).Length == 40, "a long word is cut to 40 letters");
+        Expect(Words("\U00020BB7\u7530 x") == "\U00020BB7\u7530|x" && FileSearch.Enough("\U00020BB7\u7530")
+            && !FileSearch.Enough("\U00020BB7"), "a letter that takes two chars is a letter like any other, and counts as one");
         Expect(!FileSearch.Enough("") && !FileSearch.Enough("a") && !FileSearch.Enough("# - !") && FileSearch.Sql("a", 5) == null
             && FileSearch.Enough("ab") && FileSearch.Enough("a b"), "files are asked for from two letters or digits on");
         Expect(!FileSearch.Enough(@"C:\Tools") && !FileSearch.Enough("shell:startup") && !FileSearch.Enough("docs/report"),
@@ -331,6 +333,17 @@ internal static partial class SelfTest
             await Task.Delay(400);
             Expect(!wasPinned && pinned && !host.Pins.IsPinnedToStart(program),
                 "Pin to Start on a program found pins it, and Unpin from Start takes it off again");
+
+            // A folder pinned from there: its tile shows where the folder is, as its row does.
+            bool folderWasPinned = host.Pins.IsPinnedToStart(dir.Path);
+            Line(dir, "Pin to Start")?.Action?.Invoke();
+            var folderTile = host.Pins.FindStart(dir.Path);
+            bool tileShows = folderTile != null && menu.TileMenu(folderTile)
+                .Count(entry => entry.Header is "Open file location" or "Properties" && entry.Action != null) == 2;
+            Line(dir, "Unpin from Start")?.Action?.Invoke();
+            await Task.Delay(400);
+            Expect(!folderWasPinned && tileShows && !host.Pins.IsPinnedToStart(dir.Path),
+                "a folder found and pinned has Open file location and Properties on its tile too");
 
             // The menu closed while a search runs.
             Respond(query =>
