@@ -258,8 +258,8 @@ the helper only from one of two places:
 Setup installs ClearStart in your own user folder, so the helper has to be put in Program Files
 as well, and that takes administrator rights. There are two ways:
 
-- In Setup, tick **Let the Windows key open ClearStart's menu over apps that run as
-  administrator**. It is the one box that is not ticked to begin with.
+- In Setup, leave **Let the Windows key open ClearStart's menu over apps that run as
+  administrator** ticked, as it is to begin with.
 - With ClearStart installed, run `ClearStart.exe --win-key-helper install` from its folder, and
   start ClearStart again.
 
