@@ -199,9 +199,9 @@ one file of about 55 MB, signed by C-Tech Solutions LLC, and carries its own cop
 PC needs nothing else. It installs for you alone, by default into
 `%LOCALAPPDATA%\Programs\ClearStart`, without administrator rights, and uninstalls from Windows'
 list of apps. If you choose another folder in Setup, use it in the commands below. One box in
-Setup, not ticked to begin with, does ask for administrator rights: it lets the Windows key open
-ClearStart's menu
+Setup does ask for administrator rights: it lets the Windows key open ClearStart's menu
 [over apps that run as administrator](docs/start-menu.md#the-windows-key-over-apps-running-as-administrator).
+It is ticked to begin with, like Setup's other boxes; untick it and Setup asks for none.
 
 Setup's last page has **Start ClearStart now** ticked, which starts
 [live mode](#two-ways-to-run-it). To start with the preview, untick it.
