@@ -355,6 +355,7 @@ one whose files are named differently.
 | `AppCatalog.cs` | The list of every app on the PC |
 | `WindowsStartPins.cs` | What is pinned to Windows' own Start menu: asking Windows for the list, and watching for new pins |
 | `Launcher.cs` | Opening apps, files and commands |
+| `FileSearch.cs` | Files and folders for the start menu's search, from Windows' search index |
 
 **Settings, weather and the rest**
 

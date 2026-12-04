@@ -115,7 +115,7 @@ It can open one of two things:
 | Choice | What a click opens |
 | --- | --- |
 | **Windows Search** (the default) | Windows' own search, the one Win+S opens. It finds apps, files, settings and the web. |
-| **ClearStart's menu** | The start menu with the cursor in its search box, so what you type next is the search. Finds apps and runs commands. This is also what Start opens. |
+| **ClearStart's menu** | The start menu with the cursor in its search box, so what you type next is the search. Finds apps, Windows' settings, and your files and folders by name, and runs commands. This is also what Start opens. |
 
 Choose under **Settings → Taskbar → Search button opens**, or right-click the button:
 

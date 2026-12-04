@@ -83,6 +83,24 @@
             </Grid>
         </DataTemplate>
 
+        <!-- A file or folder among the search results, with where it is under its name. Dragged onto the pinned
+             tiles, it is pinned, as an app from the list is. -->
+        <DataTemplate x:Key="FileTemplate">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Image x:Name="Icon" Source="{Binding Item.LargeIcon}" Width="24" Height="24"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name, Mode=OneTime}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Where, Mode=OneTime}" FontSize="11" Opacity="0.6"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
         <!-- A pinned app. Dragged, it moves among the tiles, or onto another to make a folder of the two.
              The element named Icon is what floats under the pointer while it is dragged. The TileGrid gives the
              tile its place, and the size it is drawn at: a small one has no name, a wide one has it beside the icon. -->

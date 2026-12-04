@@ -17,7 +17,8 @@ namespace ClearStart;
 /// <summary>
 /// The contents of the start menu: a search box, every installed app, the pinned tiles, and a
 /// column of places and power actions. Typing filters the app list, and adds the Windows settings and
-/// tools that match (see <see cref="WindowsFeatures"/>); Enter opens the best match. The pinned tiles can be dragged
+/// tools that match (see <see cref="WindowsFeatures"/>) and the files and folders Windows' search index has by that
+/// name (see <see cref="FileSearch"/>); Enter opens the best match. The pinned tiles can be dragged
 /// into another order or onto one another to make a folder, and an app dragged from the list onto them is pinned.
 /// </summary>
 public partial class StartMenuView : UserControl
@@ -29,6 +30,25 @@ public partial class StartMenuView : UserControl
     private object? _pressedApp;
     private bool _refreshing;
     private bool _resultsPending;
+
+    /// <summary>The files and folders found for what is typed: the last rows of the results.</summary>
+    private readonly List<FileResult> _files = new();
+    /// <summary>Waits for a pause in the typing before files are looked for.</summary>
+    private readonly DispatcherTimer _findSoon;
+    private bool _finding;
+    private string? _commandFor;
+    private bool _isCommand;
+    private bool _detached;
+
+    /// <summary>How long the typing must pause before files are looked for.</summary>
+    internal static readonly TimeSpan FindAfter = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>
+    /// Finds files by name, away from the UI's thread; null when it could not. Windows' search index, but nothing at
+    /// all in the self-test and the screenshot mode: their pictures must not show the files of the PC they are made
+    /// on, so they put a made-up one in.
+    /// </summary>
+    internal Func<string, List<FoundFile>?> FindFiles { get; set; }
 
     /// <summary>Marks a drag as one of ours; what is dragged is kept in <see cref="_dragging"/>.</summary>
     private const string DragFormat = "ClearStart.StartTile";
@@ -64,8 +84,11 @@ public partial class StartMenuView : UserControl
             CustomSort = new AppOrder(this),
             Filter = item => item is ShellItem app && Rank(app.DisplayName, _query) >= 0,
         };
-        AppList.ItemTemplateSelector = new TwoTemplates(
-            (DataTemplate)Resources["AppTemplate"], (DataTemplate)Resources["FeatureTemplate"], item => item is WindowsFeature);
+        AppList.ItemTemplateSelector = new ResultTemplates((DataTemplate)Resources["AppTemplate"],
+            (DataTemplate)Resources["FeatureTemplate"], (DataTemplate)Resources["FileTemplate"]);
+        FindFiles = host.Mode == HostMode.SelfTest ? _ => new List<FoundFile>() : FileSearch.Find;
+        _findSoon = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = FindAfter };
+        _findSoon.Tick += (_, _) => FindNow();
         AppList.ItemsSource = _apps;
         ((INotifyCollectionChanged)_apps).CollectionChanged += Apps_Changed;
         PinList.ItemTemplateSelector = new TwoTemplates(
@@ -288,6 +311,9 @@ public partial class StartMenuView : UserControl
     internal void Detach()
     {
         EndMotion();
+        _detached = true;
+        _findSoon.Stop();
+        DropFiles(_ => true);
         CollectionChangedEventManager.RemoveHandler(_host.Pins.Start, Pins_Changed);
         _host.Pins.StartChanged -= StartPinsChanged;
         ((INotifyCollectionChanged)_apps).CollectionChanged -= Apps_Changed;
@@ -359,12 +385,14 @@ public partial class StartMenuView : UserControl
         {
             _refreshing = false;
         }
+        FilesFor();
         ShowResults(keepSelection: false);
     }, "Search");
 
     /// <summary>
     /// Every app; or while searching, the apps and the Windows settings and tools that match, best first. At the same
-    /// rank an app comes first, and a setting or tool with the same name as an app in the list is left out.
+    /// rank an app comes first, and a setting or tool with the same name as an app in the list is left out. The
+    /// files and folders found come last: they come in a moment after the rest, and must not push it down.
     /// </summary>
     private void ShowResults(bool keepSelection)
     {
@@ -389,15 +417,19 @@ public partial class StartMenuView : UserControl
                     .ThenBy(match => ((WindowsFeature)match.Item).Name, StringComparer.CurrentCultureIgnoreCase)
                     .ToList();
             // The apps are in order already; a stable sort by rank alone keeps them so, and ahead of the features.
-            AppList.ItemsSource = apps.Select(app => (Item: (object)app, Rank: Rank(app.DisplayName, _query)))
+            var others = apps.Select(app => (Item: (object)app, Rank: Rank(app.DisplayName, _query)))
                 .Concat(features)
                 .OrderBy(match => match.Rank)
                 .Select(match => match.Item)
                 .ToList();
+            // A command Windows can run, which no app or setting matches, is what Enter runs, as it was before files
+            // were found. A file must not take the key from it: "dxdiag", with a DxDiag.txt among the documents.
+            bool command = others.Count == 0 && _files.Count > 0 && TypedIsCommand;
+            AppList.ItemsSource = command ? others : others.Concat(_files).ToList();
         }
 
         int count = AppList.Items.Count;
-        NoResults.Visibility = searching && count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShowNoResults();
         if (selected != null && AppList.Items.Contains(selected))
         {
             AppList.SelectedItem = selected;
@@ -422,6 +454,111 @@ public partial class StartMenuView : UserControl
     private void ScrollToTop()
     {
         if (AppList.Items.Count > 0) AppList.ScrollIntoView(AppList.Items[0]);
+    }
+
+    /// <summary>Says that nothing matches, once that is so: not while files are still being looked for.</summary>
+    private void ShowNoResults() =>
+        NoResults.Visibility = _query.Length > 0 && AppList.Items.Count == 0 && !_findSoon.IsEnabled && !_finding
+            ? Visibility.Visible : Visibility.Collapsed;
+
+    // ------------------------------------------------------------------ files found
+
+    private bool FilesWanted => Settings.Current.StartMenu.SearchFiles && FileSearch.Enough(_query);
+
+    /// <summary>Whether Windows can run what is typed as it is. Looked up once for each thing typed, when it is asked.</summary>
+    private bool TypedIsCommand
+    {
+        get
+        {
+            if (_commandFor != _query) (_commandFor, _isCommand) = (_query, Launcher.IsCommand(_query));
+            return _isCommand;
+        }
+    }
+
+    /// <summary>
+    /// What is typed has changed. The files found for what it was stay while their names still go with it, so their
+    /// rows do not blink with every letter, and files are looked for again once the typing pauses.
+    /// </summary>
+    private void FilesFor()
+    {
+        _findSoon.Stop();
+        bool wanted = FilesWanted;
+        DropFiles(file => !wanted || !FileSearch.StillMatches(file.FileName, _query));
+        if (wanted && !_detached) _findSoon.Start();
+    }
+
+    private void DropFiles(Func<FileResult, bool> which)
+    {
+        foreach (var file in _files.Where(which).ToList())
+        {
+            _files.Remove(file);
+            file.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Looks for the files that go with what is typed, and shows them. The index is asked and the rows are made off
+    /// this thread: either can wait on a disk or a share. One search at a time: if more was typed while it ran, its
+    /// answer is for something else and is dropped, and it looks again for what is typed now: at once when the pause
+    /// after the typing is over, and when that pause ends otherwise.
+    /// </summary>
+    private async void FindNow()
+    {
+        _findSoon.Stop();
+        if (_finding || _detached) return;
+        _finding = true;
+        try
+        {
+            while (!_detached && FilesWanted)
+            {
+                string query = _query;
+                var find = FindFiles;
+                var rows = await Task.Run(() => FileSearch.Rows(find(query), query));
+                if (_detached || query != _query)
+                {
+                    foreach (var row in rows) row.Dispose();
+                    if (_detached) return;
+                    if (_findSoon.IsEnabled) break;   // still typing: the search starts when the typing pauses
+                    continue;
+                }
+                ShowFiles(rows);
+                break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Could not look for files", ex);
+        }
+        finally
+        {
+            _finding = false;
+            if (!_detached) ShowNoResults();
+        }
+    }
+
+    /// <summary>
+    /// Puts the rows made for the files found below the other results. A file shown already keeps the row it has,
+    /// and its icon; the row made for it again is let go of.
+    /// </summary>
+    private void ShowFiles(List<FileResult> rows)
+    {
+        var before = _files.ToDictionary(file => file.Path, StringComparer.OrdinalIgnoreCase);
+        var now = new List<FileResult>();
+        foreach (var row in rows)
+        {
+            if (before.Remove(row.Path, out var shown))
+            {
+                now.Add(shown);
+                row.Dispose();
+            }
+            else now.Add(row);
+        }
+        bool same = now.SequenceEqual(_files);
+        _files.Clear();
+        _files.AddRange(now);
+        if (!same) ShowResults(keepSelection: true);
+        // Only now: a row let go of while it was still shown would have nothing to show.
+        foreach (var gone in before.Values) gone.Dispose();
     }
 
     private void View_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -529,6 +666,18 @@ public partial class StartMenuView : UserControl
                 // A settings page is not a program, and cannot run as administrator.
                 Launcher.Run(feature.Target, elevated: elevated && feature.CanElevate);
                 break;
+            case FileResult file:
+                IntPtr screen = PresentationSource.FromVisual(this) is HwndSource window
+                    ? Native.MonitorFromWindow(window.Handle, 0 /* MONITOR_DEFAULTTONULL */)
+                    : IntPtr.Zero;
+                // A program's windows are told apart as a pin's are; a document opens in whatever opens it.
+                var fileKeys = screen != IntPtr.Zero && file.IsProgram
+                    ? new PinnedItem(file.Path, file.Item).AppKeys
+                    : Array.Empty<string>();
+                // Only a program can run as administrator.
+                _host.OpenOn(screen, file.Name, fileKeys,
+                    on => Launcher.Launch(file.Item, elevated && file.IsProgram, on), closesMenu: true);
+                break;
             default:
                 return;
         }
@@ -549,7 +698,13 @@ public partial class StartMenuView : UserControl
         var pressed = _pressedApp;
         // A drag is not a click, whatever it was dragged.
         _pressedApp = null;
-        if (pressed is not ShellItem app || AppCatalog.PinPath(app) is not { Length: > 0 } path) return;
+        string? path = pressed switch
+        {
+            ShellItem app => AppCatalog.PinPath(app),
+            FileResult file => file.Path,
+            _ => null,
+        };
+        if (path is not { Length: > 0 }) return;
         object dragged = (object?)_host.Pins.FindStart(path) ?? path;
         Ui.Safe(() => Drag((FrameworkElement)sender, dragged), "Drag");
     }
@@ -577,6 +732,11 @@ public partial class StartMenuView : UserControl
         {
             e.Handled = true;
             Ui.Safe(() => ShowFeatureMenu(element, feature), "Feature menu");
+        }
+        else if (element.DataContext is FileResult file)
+        {
+            e.Handled = true;
+            Ui.Safe(() => Ui.ShowMenu(element, PlacementMode.MousePoint, ItemEntries(file.Item, file.Path, null, file)), "File menu");
         }
     }
 
@@ -642,16 +802,19 @@ public partial class StartMenuView : UserControl
     private void ShowItemMenu(UIElement target, ShellItem item, string? path, PinnedItem? tile = null) =>
         Ui.ShowMenu(target, PlacementMode.MousePoint, ItemEntries(item, path, tile));
 
-    private List<MenuEntry> ItemEntries(ShellItem item, string? path, PinnedItem? tile)
+    /// <param name="found">The file or folder among the search results that the menu is for, if it is for one.</param>
+    private List<MenuEntry> ItemEntries(ShellItem item, string? path, PinnedItem? tile, FileResult? found = null)
     {
         bool hasPath = !string.IsNullOrEmpty(path);
-        string? file = AppCatalog.FileOf(path);
+        // A folder found has a place to show and properties too.
+        string? file = AppCatalog.FileOf(path) ?? (found is { IsFolder: true } ? path : null);
         var pins = _host.Pins;
+        object opened = (object?)found ?? item;
 
         var entries = new List<MenuEntry>
         {
-            new("Open", () => Open(item)),
-            new("Run as administrator", () => Open(item, elevated: true)),
+            new("Open", () => Open(opened)),
+            new("Run as administrator", found is { IsProgram: false } ? null : () => Open(opened, elevated: true)),
             new(null, null),
         };
 
@@ -1669,10 +1832,43 @@ public partial class StartMenuView : UserControl
         {
             ShellItem app => app.DisplayName ?? "?",
             WindowsFeature feature => feature.Name,
+            FileResult file => file.Name,
             _ => "?",
         }).ToList();
 
-    /// <summary>The usual look for an item, or another for the other kind: a Windows setting's row, a folder's tile.</summary>
+    /// <summary>The files and folders among the search results, in their order.</summary>
+    internal IReadOnlyList<FileResult> FoundFiles => _files.ToList();
+
+    /// <summary>Whether files are being looked for, or are about to be.</summary>
+    internal bool LookingForFiles => _findSoon.IsEnabled || _finding;
+
+    internal bool SaysNothingMatches => NoResults.Visibility == Visibility.Visible;
+
+    internal List<MenuEntry> FileMenu(FileResult file) => ItemEntries(file.Item, file.Path, null, file);
+
+    /// <summary>The row for each kind of thing in the list: an app, a Windows setting or tool, a file found.</summary>
+    private sealed class ResultTemplates : DataTemplateSelector
+    {
+        private readonly DataTemplate _app;
+        private readonly DataTemplate _feature;
+        private readonly DataTemplate _file;
+
+        public ResultTemplates(DataTemplate app, DataTemplate feature, DataTemplate file)
+        {
+            _app = app;
+            _feature = feature;
+            _file = file;
+        }
+
+        public override DataTemplate SelectTemplate(object item, DependencyObject container) => item switch
+        {
+            WindowsFeature => _feature,
+            FileResult => _file,
+            _ => _app,
+        };
+    }
+
+    /// <summary>The usual look for an item, or another for the other kind: a folder's tile among the pinned ones.</summary>
     private sealed class TwoTemplates : DataTemplateSelector
     {
         private readonly DataTemplate _usual;

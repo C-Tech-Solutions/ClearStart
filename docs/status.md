@@ -165,6 +165,22 @@ as each one says:
   moves one into and out of a folder, unpins one, shows them all again, and reads the choices back
   through the settings file. A test build with the right-click setup was tried by hand, and it
   worked.
+- **Files and folders in the start menu's search:** from the second letter the search asks Windows'
+  search index for files and folders by name, and shows up to eight below the apps and settings,
+  each with **Pin to Start** on its right-click menu. It is on unless switched off in Settings →
+  Start menu. The self-test checks what the index is asked, and the order of what it finds, on
+  made-up names. It tries the menu with a finder of its own over files in a folder of its own:
+  asked once when the typing pauses, an answer for what was typed before dropped, a file gone since
+  left out, the right-click menus of a program, a document and a folder, a program pinned and
+  unpinned from its menu, and a command that nothing else matches left for Enter. It clicks the
+  switch for it on a settings page of its own, **Find files and folders too**, and sees that files
+  are not looked for while it is off. It also asks the test PC's real index, and keeps only how
+  many it found: none for a word no file has, in under half a second, and the three hundred it asks
+  for, for a common two-letter beginning, in under two seconds. On another PC the same question,
+  asked outside ClearStart, was answered in under half a second. On a test PC's real desktop a
+  script that types and clicks for real found made-up files from the menu, opened one by a click
+  and one by Enter, pinned and unpinned one from its right-click menu, and dragged one onto the
+  pins. None of this has been tried by hand yet.
 - **Apps open on the clicked monitor:** an app opened from a bar's button, or from the start
   menu's tiles and list, opens on that monitor. Windows is asked to open it there, and for half a
   minute the app's new windows that open on another monitor are moved there. An app that keeps to
@@ -342,9 +358,9 @@ as each one says:
 
 - **No jump lists** on the app buttons.
 - **No volume slider of its own.** Clicking the volume glyph opens Windows' quick settings.
-- **The start menu's own search finds apps, commands and a set list of Windows settings and
-  tools,** not files or the web. For those, use the search button next to Start, which opens
-  Windows Search.
+- **The start menu's own search does not search the web, or inside files.** It finds apps,
+  commands, a set list of Windows settings and tools, and files and folders by name. For the
+  rest, use the search button next to Start, which opens Windows Search.
 - **Blurred and frosted look much alike.** How strong the blur is belongs to Windows.
 - **Bars blink when some settings change.** Settings that change what the bars contain reopen
   all of them. Moving a bar or its Start button keeps the bar open, and lays out only what is on it

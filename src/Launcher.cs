@@ -99,6 +99,71 @@ internal static class Launcher
         }
     }
 
+    private static readonly char[] CommandSigns = ['\\', '/', ':'];
+
+    /// <summary>
+    /// Whether Windows can run what was typed as it is, the way <see cref="Run(string, string?, bool)"/> hands it
+    /// over: a path or an address ("C:\Tools", "shell:startup", "ms-settings:display"), or the name of a program
+    /// Windows finds by itself ("dxdiag", "services.msc"). This is asked while typing, so the folders of the PATH
+    /// that are on the network are not looked in: one that does not answer would hold the typing up.
+    /// </summary>
+    public static bool IsCommand(string typed)
+    {
+        string text = Environment.ExpandEnvironmentVariables(typed.Trim());
+        if (text.Length == 0) return false;
+        if (text.IndexOfAny(CommandSigns) >= 0) return true;
+        // With a space in it, it is words to search by: Windows would not find a program by it either.
+        if (text.Length > 200 || text.Any(char.IsWhiteSpace)) return false;
+        try
+        {
+            // Where Windows looks for a name: its own folders and those on the PATH, then the programs that gave
+            // Windows their name (App Paths).
+            string name = System.IO.Path.HasExtension(text) ? text : text + ".exe";
+            if (name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0) return false;
+            if (ProgramFolders().Any(folder => System.IO.File.Exists(System.IO.Path.Combine(folder, name)))) return true;
+            foreach (var root in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+            {
+                using var key = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\App Paths\" + name);
+                if (key != null) return true;
+            }
+        }
+        catch
+        {
+            // Not a name Windows can look for.
+        }
+        return false;
+    }
+
+    /// <summary>Windows' own folders, then the folders of the PATH that are on this PC.</summary>
+    private static IEnumerable<string> ProgramFolders()
+    {
+        yield return Environment.SystemDirectory;
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        foreach (string entry in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
+        {
+            string folder = entry.Trim().Trim('"');
+            if (IsOnThisPc(folder)) yield return folder;
+        }
+    }
+
+    /// <summary>A folder with its drive, on a drive of this PC: not a share, and not a drive letter given to one.</summary>
+    private static bool IsOnThisPc(string folder)
+    {
+        try
+        {
+            if (!System.IO.Path.IsPathFullyQualified(folder) || folder.StartsWith(@"\\", StringComparison.Ordinal))
+            {
+                return false;
+            }
+            string? drive = System.IO.Path.GetPathRoot(folder);
+            return drive != null && new System.IO.DriveInfo(drive).DriveType != System.IO.DriveType.Network;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static void ShowInExplorer(string path)
     {
         try
