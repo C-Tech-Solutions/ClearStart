@@ -26,8 +26,10 @@
 #endif
 
 ; The same -NativeDir puts the Windows-key helper in the published app. Setup then offers to put it in
-; Program Files, the only place Windows lets it work from (docs\start-menu.md).
-#if FileExists(AddBackslash(PublishDir) + "ClearStart.WinKey.exe")
+; Program Files, the only place Windows lets it work from (docs\start-menu.md). A signed Setup only:
+; ClearStart puts the helper there only when its own program file carries the publisher's signature,
+; so in an unsigned build the box could do nothing but ask for administrator rights and then fail.
+#if FileExists(AddBackslash(PublishDir) + "ClearStart.WinKey.exe") && Defined(Sign)
   #define WinKeyHelper
 #endif
 
@@ -71,6 +73,11 @@ SolidCompression=yes
 ; instead ask the user to close their taskbar.
 CloseApplications=no
 
+; Setup's boxes start from the [Tasks] section every time, not from what the last install had. Kept,
+; "Start ClearStart when I sign in" would come up unticked after any update: the updater runs Setup
+; with that box off (see [Run] below), and Setup would take that for the user's choice.
+UsePreviousTasks=no
+
 #ifdef Sign
 ; build-installer.ps1 -Sign passes the "clearstart" command in. It signs Setup and its uninstaller.
 SignTool=clearstart
@@ -78,7 +85,8 @@ SignedUninstaller=yes
 #endif
 
 [Tasks]
-; Both are ticked unless the user unticks them. An upgrade keeps what the user chose the last time.
+; All of them are ticked unless the user unticks them, every time Setup shows its pages: see
+; UsePreviousTasks above.
 Name: "startup"; Description: "Start ClearStart when I sign in, in place of the Windows taskbar"
 #ifdef EarlyStartup
 ; Starts ClearStart's loader in place of Explorer at sign-in, so the Windows taskbar never shows. It
@@ -86,9 +94,9 @@ Name: "startup"; Description: "Start ClearStart when I sign in, in place of the 
 Name: "earlystartup"; Description: "Start ClearStart before Explorer, so the Windows taskbar never shows (experimental)"
 #endif
 #ifdef WinKeyHelper
-; Not ticked unless the user ticks it: it is the one choice that takes administrator rights. See
-; InstallWinKeyHelper below.
-Name: "winkey"; Description: "Let the Windows key open ClearStart's menu over apps that run as administrator (experimental; Windows asks for administrator rights)"; Flags: unchecked
+; The one choice that takes administrator rights: with it ticked, Windows asks about them once the
+; files are in. See InstallWinKeyHelper below.
+Name: "winkey"; Description: "Let the Windows key open ClearStart's menu over apps that run as administrator (experimental; Windows asks for administrator rights)"
 #endif
 
 [Files]
@@ -119,8 +127,9 @@ Filename: "{app}\{#AppExe}"; Parameters: "--early-startup off"; StatusMsg: "Sett
 #endif
 Filename: "{app}\{#AppExe}"; Parameters: "--start-with-windows on"; StatusMsg: "Setting ClearStart to start when you sign in..."; Flags: runhidden waituntilterminated; Tasks: startup
 #ifdef EarlyStartup
-; Only from Setup's own pages: Setup remembers ticked tasks, and an update, which runs silently, must
-; not turn early startup back on after it was switched off. It takes the place of the task above.
+; Only from Setup's own pages: the box counts as ticked in an update too, which runs silently, and an
+; update must not turn early startup back on after it was switched off. It takes the place of the
+; task above.
 Filename: "{app}\{#AppExe}"; Parameters: "--early-startup on"; StatusMsg: "Setting ClearStart to start before Explorer..."; Flags: runhidden waituntilterminated; Tasks: earlystartup; Check: not WizardSilent
 ; An update turns early startup back on when closing ClearStart turned it off (see PrepareToInstall).
 Filename: "{app}\{#AppExe}"; Parameters: "--early-startup on"; StatusMsg: "Setting ClearStart to start before Explorer..."; Flags: runhidden waituntilterminated; Check: WizardSilent and EarlyStartupWasTurnedOff
