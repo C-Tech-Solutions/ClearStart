@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using ManagedShell.Common.Helpers;
 using ManagedShell.ShellFolders;
 
 namespace ClearStart;
@@ -68,7 +69,13 @@ internal sealed class FileResult : IDisposable
         return null;
     }
 
-    public void Dispose() => Item.Dispose();
+    /// <summary>
+    /// Lets go of what Windows holds for it, on the thread that reads the icons. That thread does one thing at a time,
+    /// so an icon still being read for this row is read first: let go of at once, the file could be taken away from
+    /// under that read.
+    /// </summary>
+    public void Dispose() =>
+        Task.Factory.StartNew(Item.Dispose, CancellationToken.None, TaskCreationOptions.None, IconHelper.IconScheduler);
 }
 
 /// <summary>
@@ -123,10 +130,11 @@ internal static class FileSearch
             if (word.Length > 0 && words.Count < MostWords) words.Add(word.ToString());
             word.Clear();
         }
-        foreach (char c in query)
+        // By whole letters: one that takes two chars has neither of them a letter by itself.
+        foreach (Rune letter in query.EnumerateRunes())
         {
-            if (!char.IsLetterOrDigit(c)) End();
-            else if (word.Length < LongestWord) word.Append(c);
+            if (!Rune.IsLetterOrDigit(letter)) End();
+            else if (word.Length + letter.Utf16SequenceLength <= LongestWord) word.Append(letter.ToString());
         }
         End();
         return words;
@@ -140,7 +148,7 @@ internal static class FileSearch
     /// which is typed to be run.
     /// </summary>
     internal static bool Enough(string query) =>
-        query.IndexOfAny(CommandSigns) < 0 && Words(query).Sum(word => word.Length) >= 2;
+        query.IndexOfAny(CommandSigns) < 0 && Words(query).Sum(word => word.EnumerateRunes().Count()) >= 2;
 
     /// <summary>
     /// What the index is asked: the files and folders whose name has a word starting with each word typed. Null when

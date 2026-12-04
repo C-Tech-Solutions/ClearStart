@@ -806,8 +806,9 @@ public partial class StartMenuView : UserControl
     private List<MenuEntry> ItemEntries(ShellItem item, string? path, PinnedItem? tile, FileResult? found = null)
     {
         bool hasPath = !string.IsNullOrEmpty(path);
-        // A folder found has a place to show and properties too.
-        string? file = AppCatalog.FileOf(path) ?? (found is { IsFolder: true } ? path : null);
+        // A folder has a place to show and properties too: one found, and one pinned.
+        string? file = AppCatalog.FileOf(path)
+            ?? (found is { IsFolder: true } || (tile != null && Directory.Exists(path)) ? path : null);
         var pins = _host.Pins;
         object opened = (object?)found ?? item;
 
