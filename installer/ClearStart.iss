@@ -26,8 +26,10 @@
 #endif
 
 ; The same -NativeDir puts the Windows-key helper in the published app. Setup then offers to put it in
-; Program Files, the only place Windows lets it work from (docs\start-menu.md).
-#if FileExists(AddBackslash(PublishDir) + "ClearStart.WinKey.exe")
+; Program Files, the only place Windows lets it work from (docs\start-menu.md). A signed Setup only:
+; ClearStart puts the helper there only when its own program file carries the publisher's signature,
+; so in an unsigned build the box could do nothing but ask for administrator rights and then fail.
+#if FileExists(AddBackslash(PublishDir) + "ClearStart.WinKey.exe") && Defined(Sign)
   #define WinKeyHelper
 #endif
 
