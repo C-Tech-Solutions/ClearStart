@@ -38,7 +38,8 @@ to Start** in File Explorer pins it, is pinned in ClearStart's menu too, and **B
 under **Settings → Start menu** pins the ones that were there before. The menu's search finds
 files and folders by name, from Windows' search index, below the apps and settings; **Find files
 and folders too** in the same place switches that off. Setup's three boxes are all ticked to begin
-with, the Windows-key one included. None of these has been tried by hand yet;
+with, the Windows-key one included. The pin and the search were tried by hand with a test build,
+and both worked; Setup with its boxes ticked has not been run yet.
 [Where it stands](docs/status.md#in-0190-not-run-yet) says what was run.
 Version 0.18.0 fits the start menu to its pins and lets each monitor have its own. The menu is
 only as wide and as tall as its pinned tiles need. The tiles sit on a grid and stay where they are
