@@ -721,13 +721,15 @@ public partial class StartMenuView : UserControl
 
     /// <summary>
     /// An app opened from the menu goes first among the recent ones, while they are kept. Only an app of the list of
-    /// apps: a pinned file or folder would never be shown there, and would take the place of one that is.
+    /// apps: a pinned file or folder would never be shown there, and would take the place of one that is. Not while
+    /// the settings file could not be read: the settings in use are only the defaults, and an app opened is not the
+    /// user changing a setting, so it must not write them over the file.
     /// </summary>
     /// <param name="key">The app as a pin of it stores it.</param>
     internal void Remember(string? key)
     {
         var settings = Settings.Current.StartMenu;
-        if (!settings.ShowRecentApps || string.IsNullOrEmpty(key)) return;
+        if (Settings.ReadFailed || !settings.ShowRecentApps || string.IsNullOrEmpty(key)) return;
         if (!_host.Apps.Apps.Any(app => string.Equals(AppCatalog.PinPath(app), key, StringComparison.OrdinalIgnoreCase))) return;
         if (Recents.Remember(settings, key)) _host.Edited(SettingsChange.None);
     }
