@@ -66,6 +66,47 @@
             </Grid>
         </DataTemplate>
 
+        <!-- A heading among the rows of the list of apps, over the recent apps, the recent files and All apps while
+             nothing is typed. Looks like the header above the list, which is hidden then; the pointer and the arrow keys
+             pass it by. -->
+        <Style x:Key="HeadingRow" TargetType="ListBoxItem">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="HeadingTemplate">
+            <TextBlock x:Name="Text" Text="{Binding Text, Mode=OneTime}" Style="{StaticResource SectionHeader}"
+                       Margin="8,14,0,8"/>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding First, Mode=OneTime}" Value="True">
+                    <Setter TargetName="Text" Property="Margin" Value="8,0,0,8"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- An app among the recent ones, drawn as in All apps. -->
+        <DataTemplate x:Key="RecentAppTemplate">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Image x:Name="Icon" Source="{Binding App.LargeIcon}" Width="24" Height="24"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                <TextBlock Grid.Column="1" Text="{Binding App.DisplayName}" Margin="12,0,0,0" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+            </Grid>
+        </DataTemplate>
+
         <!-- A Windows setting or tool among the search results. One-time bindings: the catalog lives for good. -->
         <DataTemplate x:Key="FeatureTemplate">
             <Grid>
@@ -283,7 +324,6 @@
                 <TextBlock x:Name="AppHeader" DockPanel.Dock="Top" Style="{StaticResource SectionHeader}" Text="All apps"/>
                 <Grid>
                     <ListBox x:Name="AppList" Background="Transparent" BorderThickness="0" Padding="0" Focusable="False"
-                             ItemContainerStyle="{StaticResource AppRow}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              VirtualizingPanel.ScrollUnit="Pixel"/>
                     <TextBlock x:Name="NoResults" Visibility="Collapsed" Opacity="0.6" Margin="8,4" TextWrapping="Wrap"

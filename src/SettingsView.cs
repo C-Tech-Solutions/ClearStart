@@ -538,7 +538,7 @@ internal sealed partial class SettingsView : UserControl
             () => Settings.Current.StartMenu.Tint, value => Settings.Current.StartMenu.Tint = value,
             StartMenuTint, SettingsChange.StartMenu);
 
-        var page = NewPage("Start menu", "How the menu opens, its size, its layout and its look, the apps pinned in Windows, the pinned apps on each monitor, and the list of places.");
+        var page = NewPage("Start menu", "How the menu opens, the recent apps and files it shows, its size, its layout and its look, the apps pinned in Windows, the pinned apps on each monitor, and the list of places.");
         page.Children.Add(Group("Opening"));
         page.Children.Add(Row("Open with the Windows key",
             "Only while ClearStart has taken the place of the Windows taskbar, not in a preview",
@@ -548,6 +548,19 @@ internal sealed partial class SettingsView : UserControl
         page.Children.Add(Row("Find files and folders too",
             "By name, from Windows' search index, below the apps and settings. Off: apps and Windows settings only",
             Toggle(() => StartMenu.SearchFiles, value => StartMenu.SearchFiles = value, SettingsChange.StartMenu)));
+
+        page.Children.Add(Group("Recent"));
+        page.Children.Add(Row("Recent apps",
+            "The apps last opened from this menu, above All apps while nothing is typed. Off: none are shown, and none are kept",
+            Toggle(() => StartMenu.ShowRecentApps, value =>
+            {
+                StartMenu.ShowRecentApps = value;
+                // Off means none are kept: those already kept go too.
+                if (!value) StartMenu.RecentApps = null;
+            }, SettingsChange.StartMenu)));
+        page.Children.Add(Row("Recent files",
+            "The files last opened, from Windows' list of recent items, above All apps while nothing is typed. Windows' own switch for recently opened items turns them off too",
+            Toggle(() => StartMenu.ShowRecentFiles, value => StartMenu.ShowRecentFiles = value, SettingsChange.StartMenu)));
 
         page.Children.Add(Group("Size"));
         page.Children.Add(Row("Width",

@@ -132,7 +132,7 @@ be dragged onto them. Its gear opens Windows Settings.
 | **One button per app** | All of an app's windows sit behind one button. Rest the mouse on it for live previews. |
 | **Start where you want it** | With the apps, in the corner, at the far end, or hidden, monitor by monitor. Fifteen designs, including a word or a picture of your own. |
 | **Pinned apps, bar by bar** | On every bar, on the main bar only, or a chosen few on each. |
-| **A start menu that is yours** | Search, all apps, pinned tiles, and a list of places you can edit line by line, laid out in the order you choose. |
+| **A start menu that is yours** | Search, recent apps and files, all apps, pinned tiles, and a list of places you can edit line by line, laid out in the order you choose. |
 | **Weather on the bar** | Temperature and conditions next to the clock, with a five-day panel. No account needed. |
 | **Sound and network menus** | Switch the output device or open the mixer from a right-click. The network glyph shows wired, Wi-Fi or no connection. |
 | **A real settings window** | Everything in one place, and changes show on the bars as you make them. |
@@ -303,7 +303,7 @@ visibility at the next sign-in. Normal Exit and `--restore` restore its previous
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Installing or building it, the first run, closing it, the installer, starting with Windows, removing it |
 | [The taskbar](docs/taskbar.md) | Moving and resizing bars, app buttons, pinned apps, the search button, the clock, sound, network and weather |
-| [The start menu](docs/start-menu.md) | Searching, pinned tiles, and the list of places |
+| [The start menu](docs/start-menu.md) | Searching, recent apps and files, pinned tiles, and the list of places |
 | [The settings window](docs/settings.md) | Every page, the Start button designs, colors, and clear, blurred and frosted |
 | [The settings file](docs/settings-file.md) | Every key in `settings.json`, with its default |
 | [Updates](docs/updates.md) | How ClearStart checks for a new version, what it sends, how it checks a download, which copies install updates, and how to turn it off |

@@ -1433,6 +1433,16 @@ internal static partial class SelfTest
                     {
                         errors.Add("File search: " + ex);
                     }
+                    // The recent apps and files above All apps, on a menu of its own with recent files of the
+                    // self-test's own: none of the PC's recent files is shown, and nothing is opened.
+                    try
+                    {
+                        report["recent"] = await CheckRecentAsync(host, directory, errors);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add("Recent: " + ex);
+                    }
                 }
                 finally
                 {

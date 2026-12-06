@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
@@ -50,6 +51,24 @@ public partial class StartMenuView : UserControl
     /// </summary>
     internal Func<string, List<FoundFile>?> FindFiles { get; set; }
 
+    /// <summary>
+    /// The rows above All apps while nothing is typed: a heading and the recent apps, a heading and the recent files,
+    /// and the heading of All apps. Empty with nothing recent to show.
+    /// </summary>
+    private readonly ObservableCollection<object> _recent = new();
+    /// <summary>The list while nothing is typed and something recent is shown: <see cref="_recent"/>, then every app.</summary>
+    private readonly CompositeCollection _idle;
+    /// <summary>The files last opened, as the menu shows them.</summary>
+    private readonly List<FileResult> _recentFiles = new();
+    private bool _readingRecent;
+    private bool _readAgain;
+
+    /// <summary>
+    /// Reads Windows' recent items, away from the UI thread. Nothing at all in the self-test and the screenshot mode,
+    /// as for <see cref="FindFiles"/>: they put made-up files in.
+    /// </summary>
+    internal Func<List<FoundFile>> RecentFileSource { get; set; }
+
     /// <summary>Marks a drag as one of ours; what is dragged is kept in <see cref="_dragging"/>.</summary>
     private const string DragFormat = "ClearStart.StartTile";
 
@@ -84,9 +103,17 @@ public partial class StartMenuView : UserControl
             CustomSort = new AppOrder(this),
             Filter = item => item is ShellItem app && Rank(app.DisplayName, _query) >= 0,
         };
+        _idle = new CompositeCollection
+        {
+            new CollectionContainer { Collection = _recent },
+            new CollectionContainer { Collection = _apps },
+        };
         AppList.ItemTemplateSelector = new ResultTemplates((DataTemplate)Resources["AppTemplate"],
-            (DataTemplate)Resources["FeatureTemplate"], (DataTemplate)Resources["FileTemplate"]);
+            (DataTemplate)Resources["FeatureTemplate"], (DataTemplate)Resources["FileTemplate"],
+            (DataTemplate)Resources["RecentAppTemplate"], (DataTemplate)Resources["HeadingTemplate"]);
+        AppList.ItemContainerStyleSelector = new RowStyles((Style)Resources["AppRow"], (Style)Resources["HeadingRow"]);
         FindFiles = host.Mode == HostMode.SelfTest ? _ => new List<FoundFile>() : FileSearch.Find;
+        RecentFileSource = host.Mode == HostMode.SelfTest ? () => new List<FoundFile>() : Recents.Files;
         _findSoon = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = FindAfter };
         _findSoon.Tick += (_, _) => FindNow();
         AppList.ItemsSource = _apps;
@@ -109,6 +136,8 @@ public partial class StartMenuView : UserControl
         host.Pins.StartChanged += StartPinsChanged;
         _nothingPinned = PinHint.Text;
         ApplyShown();
+        // Read now, so they are there the first time the menu opens.
+        RefreshRecent();
     }
 
     /// <summary>The menu opens on a monitor: it shows the pinned tiles chosen for that one.</summary>
@@ -295,6 +324,7 @@ public partial class StartMenuView : UserControl
     internal void Reset()
     {
         SearchBox.Clear();
+        RefreshRecent();
         AppList.SelectedIndex = -1;
         ScrollToTop();
         EndMotion();
@@ -314,10 +344,13 @@ public partial class StartMenuView : UserControl
         _detached = true;
         _findSoon.Stop();
         DropFiles(_ => true);
+        AppList.ItemsSource = null;
+        _recent.Clear();
+        foreach (var file in _recentFiles) file.Dispose();
+        _recentFiles.Clear();
         CollectionChangedEventManager.RemoveHandler(_host.Pins.Start, Pins_Changed);
         _host.Pins.StartChanged -= StartPinsChanged;
         ((INotifyCollectionChanged)_apps).CollectionChanged -= Apps_Changed;
-        AppList.ItemsSource = null;
         PinList.ItemsSource = null;
         _apps.DetachFromSourceCollection();
     }
@@ -398,9 +431,12 @@ public partial class StartMenuView : UserControl
     {
         object? selected = keepSelection ? AppList.SelectedItem : null;
         bool searching = _query.Length > 0;
+        // With something recent above them, All apps have a heading of their own in the list, which scrolls with it.
+        AppHeader.Visibility = searching || _recent.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (!searching)
         {
-            if (!ReferenceEquals(AppList.ItemsSource, _apps)) AppList.ItemsSource = _apps;
+            IEnumerable idle = _recent.Count > 0 ? _idle : _apps;
+            if (!ReferenceEquals(AppList.ItemsSource, idle)) AppList.ItemsSource = idle;
         }
         else
         {
@@ -439,15 +475,19 @@ public partial class StartMenuView : UserControl
         ScrollToTop();
     }
 
-    /// <summary>Apps installed or removed while searching: the results are made again, once the list has changed.</summary>
+    /// <summary>
+    /// Apps installed or removed: while searching, the results are made again, once the list has changed; else the
+    /// recent apps, so none taken out of the list stays among them.
+    /// </summary>
     private void Apps_Changed(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (_refreshing || _resultsPending || _query.Length == 0) return;
+        if (_refreshing || _resultsPending) return;
         _resultsPending = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
             _resultsPending = false;
             if (_query.Length > 0 && AppList.ItemsSource != null) Ui.Safe(() => ShowResults(keepSelection: true), "Search");
+            else if (_query.Length == 0) Ui.Safe(ShowRecent, "Recent");
         }));
     }
 
@@ -561,6 +601,127 @@ public partial class StartMenuView : UserControl
         foreach (var gone in before.Values) gone.Dispose();
     }
 
+    // ------------------------------------------------------------------ recent apps and files
+
+    /// <summary>The menu opens: the recent apps as the settings have them now, and the recent files read again.</summary>
+    private void RefreshRecent()
+    {
+        ShowRecent();
+        ReadRecentFiles();
+    }
+
+    /// <summary>
+    /// Puts the recent apps and files the settings ask for in the rows above All apps, and shows them if nothing is
+    /// typed. Nothing recent to show: no rows, and the list is as it was before there were any.
+    /// </summary>
+    private void ShowRecent()
+    {
+        if (_detached) return;
+        var settings = Settings.Current.StartMenu;
+        var rows = new List<object>();
+        if (settings.ShowRecentApps)
+        {
+            var apps = Recents.Apps(settings.RecentApps, _host.Apps.Apps);
+            if (apps.Count > 0)
+            {
+                rows.Add(new ListHeading("Recent apps", First: true));
+                rows.AddRange(apps.Select(app => new RecentApp(app)));
+            }
+        }
+        if (settings.ShowRecentFiles && _recentFiles.Count > 0)
+        {
+            rows.Add(new ListHeading("Recent files", First: rows.Count == 0));
+            rows.AddRange(_recentFiles);
+        }
+        if (rows.Count > 0) rows.Add(new ListHeading("All apps", First: false));
+        if (rows.SequenceEqual(_recent)) return;
+
+        _recent.Clear();
+        foreach (var row in rows) _recent.Add(row);
+        if (_query.Length == 0) ShowResults(keepSelection: false);
+    }
+
+    /// <summary>
+    /// Reads Windows' recent items again, away from this thread, and shows the newest files. One read at a time: asked
+    /// again during one, it reads once more after it.
+    /// </summary>
+    private async void ReadRecentFiles()
+    {
+        if (_detached) return;
+        if (!Settings.Current.StartMenu.ShowRecentFiles)
+        {
+            ShowRecentFiles(new List<FileResult>());
+            return;
+        }
+        if (_readingRecent)
+        {
+            _readAgain = true;
+            return;
+        }
+        _readingRecent = true;
+        try
+        {
+            do
+            {
+                _readAgain = false;
+                var read = RecentFileSource;
+                var rows = await Task.Run(() => Recents.Rows(read()));
+                if (_detached)
+                {
+                    foreach (var row in rows) row.Dispose();
+                    return;
+                }
+                ShowRecentFiles(rows);
+            }
+            while (_readAgain && !_detached);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Could not read the recent files", ex);
+        }
+        finally
+        {
+            _readingRecent = false;
+        }
+    }
+
+    /// <summary>
+    /// Shows the rows made for the recent files. A file shown already keeps the row it has, and its icon; the row made
+    /// for it again is let go of.
+    /// </summary>
+    private void ShowRecentFiles(List<FileResult> rows)
+    {
+        var before = _recentFiles.ToDictionary(file => file.Path, StringComparer.OrdinalIgnoreCase);
+        var now = new List<FileResult>();
+        foreach (var row in rows)
+        {
+            if (before.Remove(row.Path, out var shown))
+            {
+                now.Add(shown);
+                row.Dispose();
+            }
+            else now.Add(row);
+        }
+        _recentFiles.Clear();
+        _recentFiles.AddRange(now);
+        ShowRecent();
+        // Only now: a row let go of while it was still shown would have nothing to show.
+        foreach (var gone in before.Values) gone.Dispose();
+    }
+
+    /// <summary>
+    /// An app opened from the menu goes first among the recent ones, while they are kept. Only an app of the list of
+    /// apps: a pinned file or folder would never be shown there, and would take the place of one that is.
+    /// </summary>
+    /// <param name="key">The app as a pin of it stores it.</param>
+    internal void Remember(string? key)
+    {
+        var settings = Settings.Current.StartMenu;
+        if (!settings.ShowRecentApps || string.IsNullOrEmpty(key)) return;
+        if (!_host.Apps.Apps.Any(app => string.Equals(AppCatalog.PinPath(app), key, StringComparison.OrdinalIgnoreCase))) return;
+        if (Recents.Remember(settings, key)) _host.Edited(SettingsChange.None);
+    }
+
     private void View_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         // Renaming a folder: Enter keeps the name, Esc puts the old one back. The other keys are the text box's.
@@ -617,8 +778,23 @@ public partial class StartMenuView : UserControl
         int index = AppList.SelectedIndex < 0
             ? (delta > 0 ? 0 : count - 1)
             : Math.Clamp(AppList.SelectedIndex + delta, 0, count - 1);
-        AppList.SelectedIndex = index;
+        // A heading is passed over: on to the next row the way the keys go, or back from the end of the list.
+        int step = delta > 0 ? 1 : -1;
+        int row = RowFrom(index, step);
+        if (row < 0) row = RowFrom(index, -step);
+        if (row < 0) return;
+        AppList.SelectedIndex = row;
         if (AppList.SelectedItem != null) AppList.ScrollIntoView(AppList.SelectedItem);
+    }
+
+    /// <summary>The first row from an index on, the way given, that is not a heading; -1 if there is none.</summary>
+    private int RowFrom(int index, int step)
+    {
+        for (; index >= 0 && index < AppList.Items.Count; index += step)
+        {
+            if (AppList.Items[index] is not ListHeading) return index;
+        }
+        return -1;
     }
 
     /// <summary>Enter: the highlighted result, else the best match, else run the text as a command.</summary>
@@ -650,6 +826,7 @@ public partial class StartMenuView : UserControl
     /// <param name="pin">The tile the app was opened from, if it was one.</param>
     private void Open(object item, bool elevated = false, PinnedItem? pin = null)
     {
+        if (item is RecentApp recent) item = recent.App;
         switch (item)
         {
             case ShellItem app:
@@ -661,6 +838,7 @@ public partial class StartMenuView : UserControl
                     : (pin ?? (AppCatalog.PinPath(app) is { } path ? new PinnedItem(path, app) : null))?.AppKeys
                         ?? Array.Empty<string>();
                 _host.OpenOn(monitor, app.DisplayName, keys, on => Launcher.Launch(app, elevated, on), closesMenu: true);
+                Remember(pin?.Path ?? AppCatalog.PinPath(app));
                 break;
             case WindowsFeature feature:
                 // A settings page is not a program, and cannot run as administrator.
@@ -700,6 +878,7 @@ public partial class StartMenuView : UserControl
         _pressedApp = null;
         string? path = pressed switch
         {
+            RecentApp recent => AppCatalog.PinPath(recent.App),
             ShellItem app => AppCatalog.PinPath(app),
             FileResult file => file.Path,
             _ => null,
@@ -723,7 +902,7 @@ public partial class StartMenuView : UserControl
     private void App_RightClick(object sender, MouseButtonEventArgs e)
     {
         if (sender is not FrameworkElement element) return;
-        if (element.DataContext is ShellItem app)
+        if ((element.DataContext is RecentApp recent ? recent.App : element.DataContext) is ShellItem app)
         {
             e.Handled = true;
             Ui.Safe(() => ShowItemMenu(element, app, AppCatalog.PinPath(app)), "App menu");
@@ -1830,13 +2009,35 @@ public partial class StartMenuView : UserControl
     }
 
     internal List<string> TopResults(int count) =>
-        AppList.Items.Cast<object>().Take(count).Select(item => item switch
-        {
-            ShellItem app => app.DisplayName ?? "?",
-            WindowsFeature feature => feature.Name,
-            FileResult file => file.Name,
-            _ => "?",
-        }).ToList();
+        AppList.Items.Cast<object>().Take(count).Select(RowName).ToList();
+
+    private static string RowName(object? item) => item switch
+    {
+        ShellItem app => app.DisplayName ?? "?",
+        RecentApp recent => recent.App.DisplayName ?? "?",
+        WindowsFeature feature => feature.Name,
+        FileResult file => file.Name,
+        ListHeading heading => "# " + heading.Text,
+        _ => "?",
+    };
+
+    /// <summary>The rows above All apps while nothing is typed, as <see cref="TopResults"/> names them.</summary>
+    internal List<string> RecentRows => _recent.Select(RowName).ToList();
+
+    /// <summary>The recent files shown, in their order.</summary>
+    internal IReadOnlyList<FileResult> RecentFiles => _recentFiles.ToList();
+
+    internal bool ReadingRecentFiles => _readingRecent;
+
+    /// <summary>The heading over the list, when it shows: "All apps" or "Results".</summary>
+    internal string? ListHeader => AppHeader.Visibility == Visibility.Visible ? AppHeader.Text : null;
+
+    /// <summary>The arrow keys, as far as the list can tell; then the row chosen, as <see cref="TopResults"/> names it.</summary>
+    internal string? MoveChoice(int delta)
+    {
+        MoveSelection(delta);
+        return AppList.SelectedItem == null ? null : RowName(AppList.SelectedItem);
+    }
 
     /// <summary>The files and folders among the search results, in their order.</summary>
     internal IReadOnlyList<FileResult> FoundFiles => _files.ToList();
@@ -1848,26 +2049,50 @@ public partial class StartMenuView : UserControl
 
     internal List<MenuEntry> FileMenu(FileResult file) => ItemEntries(file.Item, file.Path, null, file);
 
-    /// <summary>The row for each kind of thing in the list: an app, a Windows setting or tool, a file found.</summary>
+    /// <summary>
+    /// The row for each kind of thing in the list: an app, a Windows setting or tool, a file found or opened lately, a
+    /// recent app, a heading.
+    /// </summary>
     private sealed class ResultTemplates : DataTemplateSelector
     {
         private readonly DataTemplate _app;
         private readonly DataTemplate _feature;
         private readonly DataTemplate _file;
+        private readonly DataTemplate _recent;
+        private readonly DataTemplate _heading;
 
-        public ResultTemplates(DataTemplate app, DataTemplate feature, DataTemplate file)
+        public ResultTemplates(DataTemplate app, DataTemplate feature, DataTemplate file, DataTemplate recent, DataTemplate heading)
         {
             _app = app;
             _feature = feature;
             _file = file;
+            _recent = recent;
+            _heading = heading;
         }
 
         public override DataTemplate SelectTemplate(object item, DependencyObject container) => item switch
         {
             WindowsFeature => _feature,
             FileResult => _file,
+            RecentApp => _recent,
+            ListHeading => _heading,
             _ => _app,
         };
+    }
+
+    /// <summary>A heading's row, which takes no clicks and no highlight, or the row of anything else.</summary>
+    private sealed class RowStyles : StyleSelector
+    {
+        private readonly Style _row;
+        private readonly Style _heading;
+
+        public RowStyles(Style row, Style heading)
+        {
+            _row = row;
+            _heading = heading;
+        }
+
+        public override Style SelectStyle(object item, DependencyObject container) => item is ListHeading ? _heading : _row;
     }
 
     /// <summary>The usual look for an item, or another for the other kind: a folder's tile among the pinned ones.</summary>
@@ -1910,3 +2135,13 @@ public partial class StartMenuView : UserControl
         }
     }
 }
+
+/// <summary>A heading among the rows of the list of apps: over the recent apps, the recent files, and All apps.</summary>
+/// <param name="First">The one at the top of the list, which has no room above it.</param>
+internal sealed record ListHeading(string Text, bool First);
+
+/// <summary>
+/// An app among the recent ones above All apps. A row of its own: the app is among All apps below it too, and a list
+/// holding the same thing twice cannot tell which of the two is chosen.
+/// </summary>
+internal sealed record RecentApp(ShellItem App);

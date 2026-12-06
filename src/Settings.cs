@@ -611,6 +611,25 @@ public sealed class StartMenuSettings
     /// </summary>
     public bool SearchFiles { get; set; } = true;
 
+    /// <summary>
+    /// Whether the apps last opened from the menu show above All apps while nothing is typed (see <see cref="Recents"/>).
+    /// Off: none are shown, and none are kept. The settings window's Start menu page has the switch.
+    /// </summary>
+    public bool ShowRecentApps { get; set; } = true;
+
+    /// <summary>
+    /// Whether the files last opened show above All apps while nothing is typed, from the list of recent items Windows
+    /// keeps (see <see cref="Recents"/>). Windows' own switch for that list turns them off too.
+    /// </summary>
+    public bool ShowRecentFiles { get; set; } = true;
+
+    /// <summary>
+    /// The apps last opened from the menu, newest first, each as a pin of it stores it. Kept while
+    /// <see cref="ShowRecentApps"/> is on; null = none yet.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? RecentApps { get; set; }
+
     /// <summary>Width of the list of apps. 200 to 420.</summary>
     public int AppsWidth { get; set; } = 270;
 
