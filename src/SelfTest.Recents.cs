@@ -48,6 +48,8 @@ internal static partial class SelfTest
             .Select(app => (App: (ShellItem)app, Key: AppCatalog.PinPath(app)))
             .Where(entry => !string.IsNullOrEmpty(entry.Key))
             .DistinctBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase)
+            // The rows are told apart by name below: two apps of the same name would look like one.
+            .DistinctBy(entry => entry.App.DisplayName ?? "", StringComparer.OrdinalIgnoreCase)
             .Take(Recents.Shown + 2)
             .ToList();
         if (listed.Count < Recents.Shown + 1)
@@ -137,6 +139,14 @@ internal static partial class SelfTest
                 .Select(choice => choice ?? "none"));
             Expect(moves == $"app A | app B | {files[0].Name} | app B",
                 $"the arrow keys go from row to row, past the headings: {moves}");
+
+            // The recent files change while a recent app is chosen, as when they come in after the menu opens.
+            menu.RecentFileSource = () => new List<FoundFile> { new(sheet, false) };
+            menu.ReadRecentAgain();
+            bool changed = await WaitUntilAsync(() => !menu.ReadingRecentFiles && menu.RecentFiles.Count == 1, 3000);
+            string chosen = Shape(new[] { menu.Chosen ?? "none" });
+            Expect(changed && chosen == "app B", $"the recent files read again while a row is chosen: it stays chosen: {chosen}");
+            menu.RecentFileSource = () => made;
             menu.SetQuery("");
 
             // Typed: the results alone, under their own heading.

@@ -419,6 +419,8 @@ public partial class StartMenuView : UserControl
             _refreshing = false;
         }
         FilesFor();
+        // Cleared: the recent apps as the list of apps is now. One removed while something was typed is not shown.
+        if (_query.Length == 0) ShowRecent();
         ShowResults(keepSelection: false);
     }, "Search");
 
@@ -427,9 +429,12 @@ public partial class StartMenuView : UserControl
     /// rank an app comes first, and a setting or tool with the same name as an app in the list is left out. The
     /// files and folders found come last: they come in a moment after the rest, and must not push it down.
     /// </summary>
-    private void ShowResults(bool keepSelection)
+    /// <param name="keepSelection">The row chosen stays chosen, if it is still in the list; nothing typed, the list
+    /// also stays where it is scrolled to.</param>
+    /// <param name="selected">The row chosen, when the change that brings this about has taken it out of the list.</param>
+    private void ShowResults(bool keepSelection, object? selected = null)
     {
-        object? selected = keepSelection ? AppList.SelectedItem : null;
+        selected = keepSelection ? selected ?? AppList.SelectedItem : null;
         bool searching = _query.Length > 0;
         // With something recent above them, All apps have a heading of their own in the list, which scrolls with it.
         AppHeader.Visibility = searching || _recent.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -469,10 +474,12 @@ public partial class StartMenuView : UserControl
         if (selected != null && AppList.Items.Contains(selected))
         {
             AppList.SelectedItem = selected;
+            // Recent rows put in above it must not push it out of sight. Found files come below the results instead.
+            if (!searching) AppList.ScrollIntoView(selected);
             return;
         }
         AppList.SelectedIndex = searching && count > 0 ? 0 : -1;
-        ScrollToTop();
+        if (searching || !keepSelection) ScrollToTop();
     }
 
     /// <summary>
@@ -636,9 +643,12 @@ public partial class StartMenuView : UserControl
         if (rows.Count > 0) rows.Add(new ListHeading("All apps", First: false));
         if (rows.SequenceEqual(_recent)) return;
 
+        // The rows change while the menu is open too: the recent files come a moment after it opens. A row chosen with
+        // the arrow keys stays chosen; taken out of the list with the rows it is among, it is put back as it was.
+        object? selected = AppList.SelectedItem;
         _recent.Clear();
         foreach (var row in rows) _recent.Add(row);
-        if (_query.Length == 0) ShowResults(keepSelection: false);
+        if (_query.Length == 0) ShowResults(keepSelection: true, selected);
     }
 
     /// <summary>
@@ -837,8 +847,11 @@ public partial class StartMenuView : UserControl
                 var keys = monitor == IntPtr.Zero ? Array.Empty<string>()
                     : (pin ?? (AppCatalog.PinPath(app) is { } path ? new PinnedItem(path, app) : null))?.AppKeys
                         ?? Array.Empty<string>();
-                _host.OpenOn(monitor, app.DisplayName, keys, on => Launcher.Launch(app, elevated, on), closesMenu: true);
-                Remember(pin?.Path ?? AppCatalog.PinPath(app));
+                // Kept among the recent ones only if it opened: not when the administrator prompt was turned down.
+                if (_host.OpenOn(monitor, app.DisplayName, keys, on => Launcher.Launch(app, elevated, on), closesMenu: true))
+                {
+                    Remember(pin?.Path ?? AppCatalog.PinPath(app));
+                }
                 break;
             case WindowsFeature feature:
                 // A settings page is not a program, and cannot run as administrator.
@@ -2028,6 +2041,12 @@ public partial class StartMenuView : UserControl
     internal IReadOnlyList<FileResult> RecentFiles => _recentFiles.ToList();
 
     internal bool ReadingRecentFiles => _readingRecent;
+
+    /// <summary>Windows' recent items read again while the menu stays open, as when they come in after it opens.</summary>
+    internal void ReadRecentAgain() => ReadRecentFiles();
+
+    /// <summary>The row chosen, as <see cref="TopResults"/> names it; null for none.</summary>
+    internal string? Chosen => AppList.SelectedItem == null ? null : RowName(AppList.SelectedItem);
 
     /// <summary>The heading over the list, when it shows: "All apps" or "Results".</summary>
     internal string? ListHeader => AppHeader.Visibility == Visibility.Visible ? AppHeader.Text : null;
