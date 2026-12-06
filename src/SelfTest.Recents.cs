@@ -130,6 +130,9 @@ internal static partial class SelfTest
                 && menu.TopResults(100000).Count == menu.RecentRows.Count + menu.VisibleAppCount,
                 "they are at the top of the list, and every app follows them");
             Expect(menu.ListHeader == null, "the heading over the list is hidden: the list has its own headings, which scroll with it");
+            Expect(menu.ListAtTop, "the menu opens at the top of its list, with nothing chosen");
+            int otherColour = menu.HeadingsInOtherColour;
+            Expect(otherColour == 0, $"the headings in the list are drawn in the menu's text colour: {otherColour} are not");
             bool icons = await WaitUntilAsync(() => files.All(file => file.Item.LargeIcon != null), 3000);
             Expect(icons, "each recent file has its icon");
             stage.Save(Path.Combine(directory, "start-menu-recent.png"));

@@ -72,6 +72,8 @@
         <Style x:Key="HeadingRow" TargetType="ListBoxItem">
             <Setter Property="Focusable" Value="False"/>
             <Setter Property="IsHitTestVisible" Value="False"/>
+            <!-- Set, as on the rows: left alone, it is the list's own, which the system draws black. -->
+            <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}"/>
             <Setter Property="Margin" Value="0,0,6,0"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Template">
@@ -323,7 +325,10 @@
             <DockPanel x:Name="AppsPanel" Grid.Row="1">
                 <TextBlock x:Name="AppHeader" DockPanel.Dock="Top" Style="{StaticResource SectionHeader}" Text="All apps"/>
                 <Grid>
+                    <!-- Not tied to the apps' current item: shown from their sorted view, the list would take it as
+                         chosen, a row far down the list, and the menu would open scrolled to it. -->
                     <ListBox x:Name="AppList" Background="Transparent" BorderThickness="0" Padding="0" Focusable="False"
+                             IsSynchronizedWithCurrentItem="False"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              VirtualizingPanel.ScrollUnit="Pixel"/>
                     <TextBlock x:Name="NoResults" Visibility="Collapsed" Opacity="0.6" Margin="8,4" TextWrapping="Wrap"

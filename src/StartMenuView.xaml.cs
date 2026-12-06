@@ -2053,6 +2053,14 @@ public partial class StartMenuView : UserControl
     /// <summary>The heading over the list, when it shows: "All apps" or "Results".</summary>
     internal string? ListHeader => AppHeader.Visibility == Visibility.Visible ? AppHeader.Text : null;
 
+    /// <summary>Whether the list is scrolled all the way up, with nothing chosen in it.</summary>
+    internal bool ListAtTop => AppList.SelectedIndex < 0 && Below<ScrollViewer>(AppList) is { VerticalOffset: 0 };
+
+    /// <summary>How many headings in the list are not drawn in the colour of the heading over it; 0 when all are.</summary>
+    internal int HeadingsInOtherColour => _recent.OfType<ListHeading>().Count(heading =>
+        AppList.ItemContainerGenerator.ContainerFromItem(heading) is not ListBoxItem row
+        || (row.Foreground as SolidColorBrush)?.Color != (AppHeader.Foreground as SolidColorBrush)?.Color);
+
     /// <summary>The arrow keys, as far as the list can tell; then the row chosen, as <see cref="TopResults"/> names it.</summary>
     internal string? MoveChoice(int delta)
     {
