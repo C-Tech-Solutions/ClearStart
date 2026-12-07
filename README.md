@@ -33,6 +33,11 @@ its failure recovery still needs desktop testing.
 > Windows taskbar and hides nothing, and **live mode**, where ClearStart takes the Windows
 > taskbar's place. Start with the preview. [Where it stands](docs/status.md) has the full list.
 
+Version 0.20.0 adds recent apps and files to the start menu. While nothing is typed, the last
+four apps opened from the menu and the last four files from Windows' list of recent items are
+above All apps, each under a heading of its own, and **Settings → Start menu → Recent** has a
+switch for each. The recent apps were tried by hand with a test build; a real recent file has
+not been shown yet. [Where it stands](docs/status.md#in-0200-not-run-yet) says what was run.
 Version 0.19.0 brings two things over from Windows' own Start menu. An app pinned there, as **Pin
 to Start** in File Explorer pins it, is pinned in ClearStart's menu too, and **Bring them over**
 under **Settings → Start menu** pins the ones that were there before. The menu's search finds
@@ -40,7 +45,7 @@ files and folders by name, from Windows' search index, below the apps and settin
 and folders too** in the same place switches that off. Setup's three boxes are all ticked to begin
 with, the Windows-key one included. The pin and the search were tried by hand with a test build,
 and both worked; Setup with its boxes ticked has not been run yet.
-[Where it stands](docs/status.md#in-0190-not-run-yet) says what was run.
+[Where it stands](docs/status.md#in-0200-not-run-yet) says what was run.
 Version 0.18.0 fits the start menu to its pins and lets each monitor have its own. The menu is
 only as wide and as tall as its pinned tiles need. The tiles sit on a grid and stay where they are
 dropped: a tile dropped between two others bumps the rest along. A folder opens as a tray over the
