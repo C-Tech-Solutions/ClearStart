@@ -81,7 +81,7 @@ internal sealed class PinBoard : Border
 
     private readonly Dictionary<IStartTile, BoardTile> _views = new();
     private readonly Dictionary<IStartTile, Border> _chipOf = new();
-    private List<string> _screenNames = new();
+    private List<Monitor> _screens = new();
 
     // The monitor whose tiles the board shows, while each has its own; and the tile chosen, for the row under the board.
     private string? _device;
@@ -346,9 +346,10 @@ internal sealed class PinBoard : Border
         {
             var screens = Monitors();
             var names = screens.Select(screen => screen.Device).ToList();
-            if (!names.SequenceEqual(_screenNames))
+            // The whole monitor, so a new main display or size relabels the pills even when the names stay the same.
+            if (!screens.SequenceEqual(_screens))
             {
-                _screenNames = names;
+                _screens = screens;
                 _monitors.Children.Clear();
                 foreach (var screen in screens)
                 {
