@@ -260,6 +260,44 @@ internal static partial class SelfTest
                 }
                 await DragAsync(Pin(3), board.SpotPoint(board.SpotShown(Pin(2)) ?? default, Pin(3).Size));
                 Expect("unplaced, 3 dragged onto 2", "1 3 2");
+
+                // The first three columns hidden here, closing up: the board shows more places across than the grid every
+                // monitor shares has past its last column, and none of them is marked; a tile goes to the place marked
+                // (the one there moving along, here into a column hidden here, which opens again).
+                settings.Pinned = paths.ToList();
+                settings.TilePlaces = null;
+                pins.ReloadStart();
+                foreach (var tile in start) tile.ShownInMenu = true;
+                pins.PlaceAt(Pin(4), new TileSpot(6, 2));
+                host.ShowAllStartTilesOn(main);
+                foreach (int app in new[] { 0, 1, 2 }) host.ShowStartTileOn(main, Pin(app), false);
+                page.LoadValues();
+                await Task.Delay(300);
+                Expect("0 1 2 hidden, 3 over 4 in the last column", "3 4", asKept: false);
+                TileSpot? mark = null;
+                await DragAsync(Pin(4), board.SpotPoint(new TileSpot(2, 0), Pin(4).Size), whileHeld: () => mark = board.MarkedSpot);
+                if (mark?.X != 0) errors.Add($"Pin board: held right of the last column there is, it is marked at {mark}");
+                if (Pin(4).Spot != new TileSpot(6, 0)) errors.Add($"Pin board: 4, marked on the top of the last column, is kept at {Pin(4).Spot}");
+                Expect("4 held right of the last column", "4 3", asKept: false);
+
+                // A large tile, two rows high, dropped under the others: its top goes in the row under them, and none of
+                // them moves.
+                host.ShowAllStartTilesOn(main);
+                page.LoadValues();
+                await Task.Delay(300);
+                board.Choose(Pin(1));
+                board.ChooseSize(TileSize.Large);
+                await Task.Delay(350);
+                var others = start.Where(tile => !ReferenceEquals(tile, Pin(1))).ToList();
+                int under = others.Max(tile => (board.SpotShown(tile)?.Y ?? 0) + TileSpot.Footprint(tile.Size).Down);
+                var othersBefore = others.ToDictionary(tile => tile, tile => tile.Spot);
+                Expect("1 made large", Shown());
+                mark = null;
+                await DragAsync(Pin(1), board.SpotPoint(new TileSpot(0, under), TileSize.Large), whileHeld: () => mark = board.MarkedSpot);
+                if (mark?.Y != under) errors.Add($"Pin board: a large tile held under the others is marked at {mark}, not with its top at {under}");
+                if (others.Any(tile => othersBefore[tile] != tile.Spot)) errors.Add("Pin board: a large tile dropped under the others moved them");
+                if (board.SpotShown(Pin(1)) != mark) errors.Add($"Pin board: 1 was marked at {mark} but is shown at {board.SpotShown(Pin(1))}");
+                Expect("1, large, dragged under the others", Shown());
             }
             finally
             {

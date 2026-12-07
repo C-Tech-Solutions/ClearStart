@@ -93,10 +93,12 @@ internal sealed class PinBoard : Border
     private bool _heldFromTray;
     private Point _pressed, _at, _grab;
     private bool _moved;
+    private TileSpot? _marked;
     private BoardTile? _ghost;
     private Border? _ghostCard;
     private readonly Border _mark;
     private bool _loadQueued;
+    private int _spareRows = 1;
 
     /// <param name="host">The pins, and each monitor's choice of them.</param>
     /// <param name="change">Applies a change the way every other control on the page does, which loads them all again.</param>
@@ -310,6 +312,8 @@ internal sealed class PinBoard : Border
             .DefaultIfEmpty(0).Max();
         int columns = Math.Max(2, Math.Max(_host.Pins.Columns, reach));
         _grid.Width = columns * TileGrid.CellWidth;
+        // Room under the tiles for a large one, two rows high, to be dropped below them.
+        _spareRows = tiles.Any(tile => tile.Size == TileSize.Large) ? 2 : 1;
         _stage.Visibility = tiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         _empty.Visibility = tiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -568,7 +572,7 @@ internal sealed class PinBoard : Border
     private void Remove(IStartTile tile)
     {
         if (tile is PinFolder folder) Apply(() => _host.Pins.Ungroup(folder));
-        else if (tile is PinnedItem pin) Apply(() => _host.Pins.UnpinFromStart(pin.Path));
+        else if (tile is PinnedItem pin) Apply(() => _host.Pins.UnpinFromStart(pin.Path), place: false);
     }
 
     private void OpenMenu(IStartTile tile, UIElement target, bool keyboard)
@@ -697,7 +701,8 @@ internal sealed class PinBoard : Border
 
         bool overTray = OverTray(at);
         PaintTray(overTray);
-        if (!overTray && SpotAt(at) is { } spot)
+        _marked = overTray ? null : SpotAt(at);
+        if (_marked is { } spot)
         {
             var (across, down) = TileSpot.Footprint(tile.Size);
             var box = new Rect(spot.X * TileGrid.HalfWidth + TileMargin, spot.Y * TileGrid.HalfHeight + TileMargin,
@@ -773,6 +778,7 @@ internal sealed class PinBoard : Border
     {
         _held = null;
         _moved = false;
+        _marked = null;
         if (_ghostCard != null) _overlay.Children.Remove(_ghostCard);
         (_ghost, _ghostCard) = (null, null);
         _mark.Visibility = Visibility.Collapsed;
@@ -818,8 +824,9 @@ internal sealed class PinBoard : Border
 
     /// <summary>
     /// The spot on the board, as it shows the tiles, that the tile held would go to if let go here; null off the board.
-    /// One row more than the tiles take can be dropped in, and as many places across as the menu has room for, even where
-    /// tiles from a wider menu reach further.
+    /// A tile can go with its top in the row under the tiles, and as far across as the menu has room for in the grid
+    /// every monitor shares, even where the board shows more: tiles from a wider menu reaching further, or columns of
+    /// tiles hidden on this monitor closed up.
     /// </summary>
     private TileSpot? SpotAt(Point at)
     {
@@ -832,9 +839,9 @@ internal sealed class PinBoard : Border
         int step = tile.Size == TileSize.Small ? 1 : 2;
         int x = step * (int)Math.Round((point.X - _grab.X) / (TileGrid.HalfWidth * step));
         int y = step * (int)Math.Round((point.Y - _grab.Y) / (TileGrid.HalfHeight * step));
-        int columns = Math.Min(_cells.Columns, Math.Max(1, _host.Pins.Columns));
+        int columns = Math.Min(_cells.Columns, Math.Max(1, _grid.PlacesWithin(Math.Max(1, _host.Pins.Columns))));
         x = Math.Clamp(x, 0, Math.Max(0, (columns * 2) - across) / step * step);
-        y = Math.Clamp(y, 0, Math.Max(0, (_grid.UsedRows * 2) + 2 - down) / step * step);
+        y = Math.Clamp(y, 0, Math.Max(0, Math.Min((_cells.Rows * 2) - down, (_grid.UsedRows * 2) + 1)) / step * step);
         return new TileSpot(x, y);
     }
 
@@ -913,11 +920,14 @@ internal sealed class PinBoard : Border
         _scale.ScaleY = scale;
     }
 
-    /// <summary>The empty places drawn under the tiles: as many across as the menu has room for, and a row more than they take.</summary>
+    /// <summary>
+    /// The empty places drawn under the tiles: as many across as the menu has room for, and a row more than they take,
+    /// two while a large tile is pinned.
+    /// </summary>
     private void ShowCells()
     {
         int columns = double.IsNaN(_grid.Width) ? 2 : (int)Math.Round(_grid.Width / TileGrid.CellWidth);
-        _cells.Show(columns, _grid.UsedRows + 1);
+        _cells.Show(columns, _grid.UsedRows + _spareRows);
     }
 
     private static string TipOf(IStartTile tile) =>
@@ -1059,6 +1069,9 @@ internal sealed class PinBoard : Border
 
     /// <summary>Whether the place the tile held would go to is marked on the board.</summary>
     internal bool Marking => _mark.Visibility == Visibility.Visible;
+
+    /// <summary>The spot marked for the tile held, as the board shows the tiles; null with none marked.</summary>
+    internal TileSpot? MarkedSpot => _marked;
 
     internal bool TrayLit => !ReferenceEquals(_trayEdge.Fill, Brushes.Transparent);
 
