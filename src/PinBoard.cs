@@ -839,8 +839,10 @@ internal sealed class PinBoard : Border
         int step = tile.Size == TileSize.Small ? 1 : 2;
         int x = step * (int)Math.Round((point.X - _grab.X) / (TileGrid.HalfWidth * step));
         int y = step * (int)Math.Round((point.Y - _grab.Y) / (TileGrid.HalfHeight * step));
-        int columns = Math.Min(_cells.Columns, Math.Max(1, _grid.PlacesWithin(Math.Max(1, _host.Pins.Columns))));
-        x = Math.Clamp(x, 0, Math.Max(0, (columns * 2) - across) / step * step);
+        x = Math.Clamp(x, 0, Math.Max(0, (_cells.Columns * 2) - across) / step * step);
+        // Back from the right while the tile would reach past the menu's edge in the grid every monitor shares.
+        int edge = Math.Max(1, _host.Pins.Columns) * 2;
+        while (x > 0 && _grid.WholeSpot(new TileSpot(x, 0), first: _heldFromTray).X + across > edge) x -= step;
         y = Math.Clamp(y, 0, Math.Max(0, Math.Min((_cells.Rows * 2) - down, (_grid.UsedRows * 2) + 1)) / step * step);
         return new TileSpot(x, y);
     }

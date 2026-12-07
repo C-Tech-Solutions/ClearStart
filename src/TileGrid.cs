@@ -262,13 +262,6 @@ public sealed class TileGrid : Panel
     internal TileSpot WholeSpot(TileSpot shown, bool first = false) =>
         new(Whole(_columns, shown.X, first), Whole(_rows, shown.Y, first));
 
-    /// <summary>
-    /// How many columns of places on this grid are in the first <paramref name="whole"/> columns of the whole grid:
-    /// those the tiles shown here are in, and those past them up to its edge.
-    /// </summary>
-    internal int PlacesWithin(int whole) =>
-        _columns.Count(column => column < whole) + Math.Max(0, whole - (_columns.Length == 0 ? 0 : _columns[^1] + 1));
-
     private static int Whole(int[] kept, int half, bool first)
     {
         int place = half / 2;

@@ -298,6 +298,28 @@ internal static partial class SelfTest
                 if (others.Any(tile => othersBefore[tile] != tile.Spot)) errors.Add("Pin board: a large tile dropped under the others moved them");
                 if (board.SpotShown(Pin(1)) != mark) errors.Add($"Pin board: 1 was marked at {mark} but is shown at {board.SpotShown(Pin(1))}");
                 Expect("1, large, dragged under the others", Shown());
+
+                // A wide tile hidden between two shown ones, its columns closed up: dragged back out of the tray between
+                // them, it goes there again, and neither of them moves.
+                settings.Pinned = paths.Take(3).ToList();
+                settings.TileSizes = new Dictionary<string, TileSize>(StringComparer.OrdinalIgnoreCase) { [paths[1]] = TileSize.Wide };
+                settings.TilePlaces = null;
+                pins.ReloadStart();
+                foreach (var tile in start) tile.ShownInMenu = true;
+                pins.PlaceAt(Pin(2), new TileSpot(6, 0));
+                host.ShowAllStartTilesOn(main);
+                host.ShowStartTileOn(main, Pin(1), false);
+                page.LoadValues();
+                await Task.Delay(300);
+                Expect("1, wide, hidden between 0 and 2", "0 2", asKept: false);
+                mark = null;
+                await DragAsync(Pin(1), board.SpotPoint(new TileSpot(2, 0), TileSize.Wide), whileHeld: () => mark = board.MarkedSpot);
+                if (mark != new TileSpot(2, 0)) errors.Add($"Pin board: 1, wide, held between 0 and 2 is marked at {mark}, not 2,0");
+                if (Pin(0).Spot != new TileSpot(0, 0) || Pin(1).Spot != new TileSpot(2, 0) || Pin(2).Spot != new TileSpot(6, 0))
+                {
+                    errors.Add($"Pin board: 1, wide, dragged back between 0 and 2 left them at {Pin(0).Spot}, {Pin(1).Spot}, {Pin(2).Spot}");
+                }
+                Expect("1, wide, dragged back between 0 and 2", "0 1 2");
             }
             finally
             {
