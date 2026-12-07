@@ -606,7 +606,12 @@ internal sealed class PinBoard : Border
         {
             if (Where(view) is { } rect) before[tile] = rect;
         }
-        _change(action);
+        _change(() =>
+        {
+            // Pins from before tiles had spots get them as this board shows them first, so the change lands where it shows.
+            _host.Pins.PlaceAsShown(_header.Visibility == Visibility.Visible ? _host.StartPinsShownOn(_device) : null);
+            action();
+        });
         if (!Motion.On) return;
         _root.UpdateLayout();
         double scale = _scale.ScaleX;

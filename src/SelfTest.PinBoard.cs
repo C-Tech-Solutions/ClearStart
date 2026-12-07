@@ -234,6 +234,21 @@ internal static partial class SelfTest
                 settings.PinsPerMonitor = false;
                 page.LoadValues();
                 if (board.ShowsMonitors || board.InTray.Count > 0) errors.Add("Pin board: switched off again, the monitors and the tray should go");
+
+                // Pins from before tiles had spots, the first hidden here though the menu last showed it: a tile dropped
+                // goes where the board shows, not where the menu's monitor would have put it.
+                settings.Pinned = paths.Take(4).ToList();
+                settings.PinFolders = null;
+                settings.TilePlaces = null;
+                pins.ReloadStart();
+                settings.PinsPerMonitor = true;
+                host.ShowStartTileOn(main, Pin(0), false);
+                page.LoadValues();
+                await Task.Delay(300);
+                foreach (var tile in start) tile.ShownInMenu = true;
+                Expect("unplaced, 0 hidden", "1 2 3", asKept: false);
+                await DragAsync(Pin(3), board.SpotPoint(board.SpotShown(Pin(2)) ?? default, Pin(3).Size));
+                Expect("unplaced, 3 dragged onto 2", "1 3 2");
             }
             finally
             {
