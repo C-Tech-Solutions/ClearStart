@@ -267,6 +267,8 @@ internal sealed class PinBoard : Border
         {
             _host.Pins.StartChanged -= QueueLoad;
             _host.Pins.StartChanged += QueueLoad;
+            // And any change made while another page was shown.
+            QueueLoad();
         };
         Unloaded += (_, _) => _host.Pins.StartChanged -= QueueLoad;
     }
@@ -814,7 +816,8 @@ internal sealed class PinBoard : Border
 
     /// <summary>
     /// The spot on the board, as it shows the tiles, that the tile held would go to if let go here; null off the board.
-    /// One row more than the tiles take can be dropped in, and as many places across as the menu has room for.
+    /// One row more than the tiles take can be dropped in, and as many places across as the menu has room for, even where
+    /// tiles from a wider menu reach further.
     /// </summary>
     private TileSpot? SpotAt(Point at)
     {
@@ -827,7 +830,8 @@ internal sealed class PinBoard : Border
         int step = tile.Size == TileSize.Small ? 1 : 2;
         int x = step * (int)Math.Round((point.X - _grab.X) / (TileGrid.HalfWidth * step));
         int y = step * (int)Math.Round((point.Y - _grab.Y) / (TileGrid.HalfHeight * step));
-        x = Math.Clamp(x, 0, Math.Max(0, (_cells.Columns * 2) - across) / step * step);
+        int columns = Math.Min(_cells.Columns, Math.Max(1, _host.Pins.Columns));
+        x = Math.Clamp(x, 0, Math.Max(0, (columns * 2) - across) / step * step);
         y = Math.Clamp(y, 0, Math.Max(0, (_grid.UsedRows * 2) + 2 - down) / step * step);
         return new TileSpot(x, y);
     }
