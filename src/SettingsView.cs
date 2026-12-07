@@ -538,8 +538,9 @@ internal sealed partial class SettingsView : UserControl
     private FrameworkElement HowManyAnd(Func<int> get, Action<int> set, string one, string many, CheckBox toggle, Func<bool> on)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
+        // Shorter than the other sliders, for a few steps, so the row's words keep their room next to the switch.
         var slider = SliderWith(1, Recents.MostShown, 1, () => get(), value => set((int)Math.Round(value)),
-            value => value == 1 ? $"1 {one}" : $"{value:0} {many}", SettingsChange.StartMenu, on);
+            value => value == 1 ? $"1 {one}" : $"{value:0} {many}", SettingsChange.StartMenu, on, width: 130);
         slider.Margin = new Thickness(0, 0, 18, 0);
         slider.VerticalAlignment = VerticalAlignment.Center;
         toggle.VerticalAlignment = VerticalAlignment.Center;
@@ -1583,7 +1584,7 @@ internal sealed partial class SettingsView : UserControl
     }
 
     private FrameworkElement SliderWith(double min, double max, double step, Func<double> get, Action<double> set,
-        Func<double, string> label, SettingsChange what, Func<bool>? enabled = null)
+        Func<double, string> label, SettingsChange what, Func<bool>? enabled = null, double width = 210)
     {
         var slider = new Slider
         {
@@ -1592,7 +1593,7 @@ internal sealed partial class SettingsView : UserControl
             TickFrequency = step,
             SmallChange = step,
             LargeChange = step * 5,
-            Width = 210,
+            Width = width,
             Style = StyleOf("SettingsSlider"),
         };
         var text = new TextBlock
