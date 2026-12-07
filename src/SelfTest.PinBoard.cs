@@ -247,6 +247,17 @@ internal static partial class SelfTest
                 await Task.Delay(300);
                 foreach (var tile in start) tile.ShownInMenu = true;
                 Expect("unplaced, 0 hidden", "1 2 3", asKept: false);
+                // Showing them all only shows them: none is given a place, so the order stays as pinned.
+                if (showAll != null)
+                {
+                    showAll.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    await Task.Delay(300);
+                    Expect("unplaced, all shown again", "0 1 2 3", asKept: false);
+                    if (start.Any(tile => tile.Spot != null)) errors.Add("Pin board: \"Show all\" gave unplaced tiles places");
+                    host.ShowStartTileOn(main, Pin(0), false);
+                    page.LoadValues();
+                    await Task.Delay(300);
+                }
                 await DragAsync(Pin(3), board.SpotPoint(board.SpotShown(Pin(2)) ?? default, Pin(3).Size));
                 Expect("unplaced, 3 dragged onto 2", "1 3 2");
             }

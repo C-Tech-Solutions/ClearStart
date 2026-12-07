@@ -113,7 +113,7 @@ internal sealed class PinBoard : Border
         var track = Track(_monitors);
         DockPanel.SetDock(track, Dock.Left);
         _header.Children.Add(track);
-        _showAll = TextButton(0xE890, "Show all", () => Apply(() => _host.ShowAllStartTilesOn(_device)));
+        _showAll = TextButton(0xE890, "Show all", () => Apply(() => _host.ShowAllStartTilesOn(_device), place: false));
         _showAll.Margin = new Thickness(10, 0, 0, 0);
         DockPanel.SetDock(_showAll, Dock.Right);
         _header.Children.Add(_showAll);
@@ -203,7 +203,7 @@ internal sealed class PinBoard : Border
         _chosen.Children.Add(sizeTrack);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         // Just their icons, with tips, to leave the tile's name room.
-        _hide = TextButton(0xED1A, "", () => { if (_picked is { } tile) Apply(() => _host.ShowStartTileOn(_device, tile, Hidden(tile))); },
+        _hide = TextButton(0xED1A, "", () => { if (_picked is { } tile) Apply(() => _host.ShowStartTileOn(_device, tile, Hidden(tile)), place: false); },
             "Hiding or showing a tile on a monitor");
         _hide.Margin = new Thickness(6, 0, 0, 0);
         _unpin = TextButton(0xE77A, "", () => { if (_picked is { } tile) Remove(tile); }, "Unpinning a tile");
@@ -584,7 +584,7 @@ internal sealed class PinBoard : Border
         {
             bool hidden = Hidden(tile);
             entries.Add(new(hidden ? $"Show on {MonitorName(_device)}" : $"Hide on {MonitorName(_device)}",
-                () => Apply(() => _host.ShowStartTileOn(_device, tile, hidden))));
+                () => Apply(() => _host.ShowStartTileOn(_device, tile, hidden), place: false)));
         }
         entries.Add(new(null, null));
         entries.Add(new MenuEntry(tile is PinFolder ? "Ungroup apps" : "Unpin from Start", () => Remove(tile)));
@@ -600,9 +600,10 @@ internal sealed class PinBoard : Border
 
     /// <summary>
     /// Makes a change, then slides each tile from where it was to where it is now. <paramref name="dropped"/>, the tile
-    /// just let go, slides from where it was let go, <paramref name="from"/>.
+    /// just let go, slides from where it was let go, <paramref name="from"/>. <paramref name="place"/> is false for a
+    /// change that only shows or hides tiles, which leaves where they are kept alone.
     /// </summary>
-    private void Apply(Action action, IStartTile? dropped = null, Rect? from = null)
+    private void Apply(Action action, IStartTile? dropped = null, Rect? from = null, bool place = true)
     {
         var before = new Dictionary<IStartTile, Rect>();
         foreach (var (tile, view) in _views)
@@ -612,7 +613,7 @@ internal sealed class PinBoard : Border
         _change(() =>
         {
             // Pins from before tiles had spots get them as this board shows them first, so the change lands where it shows.
-            _host.Pins.PlaceAsShown(_header.Visibility == Visibility.Visible ? _host.StartPinsShownOn(_device) : null);
+            if (place) _host.Pins.PlaceAsShown(_header.Visibility == Visibility.Visible ? _host.StartPinsShownOn(_device) : null);
             action();
         });
         if (!Motion.On) return;
@@ -740,7 +741,7 @@ internal sealed class PinBoard : Border
         if (toTray)
         {
             Pick(tile);
-            Apply(() => _host.ShowStartTileOn(_device, tile, false));
+            Apply(() => _host.ShowStartTileOn(_device, tile, false), place: false);
             return;
         }
         if (spot is { } shown && (fromTray || shown != ShownSpot(tile)))
