@@ -946,8 +946,13 @@ internal sealed class PinBoard : Border
             Padding = new Thickness(10, 0, 10, 0),
             HorizontalContentAlignment = HorizontalAlignment.Left,
             ToolTip = "Pin a program or file that is not in the list of apps",
+            // Tab from the search box reaches it, shown as the mouse over it would be.
+            Focusable = true,
         };
         SetText(browse, 0xE8E5, "Browse for a program…");
+        browse.IsKeyboardFocusedChanged += (_, _) => browse.Background = browse.IsKeyboardFocused
+            ? (Brush)Application.Current.FindResource("HoverBrush")
+            : Brushes.Transparent;
         var foot = new Border
         {
             BorderBrush = (Brush)Application.Current.FindResource("MenuBorderBrush"),
@@ -987,9 +992,6 @@ internal sealed class PinBoard : Border
                 case Key.Enter:
                     Choose(list.SelectedItem);
                     break;
-                case Key.Escape:
-                    close();
-                    break;
                 default:
                     return;
             }
@@ -1026,6 +1028,13 @@ internal sealed class PinBoard : Border
             Child = column,
         };
         TextElement.SetForeground(panel, Brushes.White);
+        // Esc closes it from the search box or the browse button alike.
+        panel.PreviewKeyDown += (_, e) => Ui.Safe(() =>
+        {
+            if (e.Key != Key.Escape) return;
+            close();
+            e.Handled = true;
+        }, "Closing the list of apps to pin");
         return (panel, search);
     }
 
@@ -1076,8 +1085,10 @@ internal sealed class PinBoard : Border
             Log.Warn($"Could not pin {path} to Start from the settings page");
             return;
         }
-        Pick(pinned);
-        if (_views.TryGetValue(pinned, out var view)) view.Focus();
+        // An app browsed for that is pinned already in a folder has no tile of its own: its folder is chosen instead.
+        IStartTile? tile = _host.Pins.Start.Contains(pinned) ? pinned : _host.Pins.FolderOf(pinned);
+        Pick(tile);
+        if (tile != null && _views.TryGetValue(tile, out var view)) view.Focus();
     }
 
     // ------------------------------------------------------------------ the keyboard
@@ -1153,14 +1164,15 @@ internal sealed class PinBoard : Border
     /// <summary>
     /// The empty places drawn under the tiles: as many across and down as the menu shows without scrolling, so the board
     /// keeps its size while tiles are moved and made bigger. Only tiles that go past the menu's last row, where it
-    /// scrolls, make it longer, with a row to spare under them.
+    /// scrolls, make it longer, with room under them for the tallest tile to be dropped below them all.
     /// </summary>
     private void ShowCells()
     {
         int columns = double.IsNaN(_grid.Width) ? 2 : (int)Math.Round(_grid.Width / TileGrid.CellWidth);
         int fold = Math.Max(1, _host.Pins.Rows);
+        int spare = _host.Pins.Start.Select(tile => (TileSpot.Footprint(tile.Size).Down + 1) / 2).DefaultIfEmpty(1).Max();
         bool scrolled = _cells.Rows > _cells.Fold;
-        _cells.Show(columns, Math.Max(fold, _grid.UsedRows + 1), fold);
+        _cells.Show(columns, Math.Max(fold, _grid.UsedRows + spare), fold);
         if (scrolled != _cells.Rows > _cells.Fold) _footHint.Text = Hint(_each);
     }
 

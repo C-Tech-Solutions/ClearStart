@@ -144,6 +144,12 @@ internal static partial class SelfTest
                     errors.Add("Pin board: with every row in the menu's room, the note under the board still says the menu scrolls");
                 }
 
+                // An app browsed for that is pinned already, in a folder: nothing moves, and its folder is chosen.
+                board.PinApp(paths[3]);
+                await Task.Delay(200);
+                if (!ReferenceEquals(board.Picked, Folder())) errors.Add("Pin board: an app pinned again that is in a folder should choose its folder");
+                Expect("an app in a folder pinned again", "0 1 2 [3 4]");
+
                 // A click, a press let go where it was, chooses a tile; its size and what can be done with it show under
                 // the board.
                 var one = Pin(1);
@@ -308,7 +314,9 @@ internal static partial class SelfTest
                 Expect("4 held right of the last column", "4 3", asKept: false);
 
                 // A large tile, two rows high, dropped under the others: its top goes in the row under them, and none of
-                // them moves.
+                // them moves. The menu has room for a row only here, so the board is no taller than the tiles and the
+                // room it keeps under them.
+                pins.Rows = 1;
                 host.ShowAllStartTilesOn(main);
                 page.LoadValues();
                 await Task.Delay(300);
@@ -325,6 +333,7 @@ internal static partial class SelfTest
                 if (others.Any(tile => othersBefore[tile] != tile.Spot)) errors.Add("Pin board: a large tile dropped under the others moved them");
                 if (board.SpotShown(Pin(1)) != mark) errors.Add($"Pin board: 1 was marked at {mark} but is shown at {board.SpotShown(Pin(1))}");
                 Expect("1, large, dragged under the others", Shown());
+                pins.Rows = 5;
 
                 // A wide tile hidden between two shown ones, its columns closed up: dragged back out of the tray between
                 // them, it goes there again, and neither of them moves.
