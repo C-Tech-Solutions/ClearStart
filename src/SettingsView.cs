@@ -437,100 +437,6 @@ internal sealed partial class SettingsView : UserControl
         return line;
     }
 
-    /// <summary>
-    /// The start menu's pinned apps and folders as chips to switch on and off for one monitor, and a button that
-    /// shows them all there again, those pinned later too.
-    /// </summary>
-    private FrameworkElement StartPinChips(string device)
-    {
-        var chips = new WrapPanel();
-        var none = Small("Nothing is pinned to Start yet.");
-        var state = Small("");
-        state.Margin = new Thickness(0, 0, 12, 0);
-        state.VerticalAlignment = VerticalAlignment.Center;
-        var all = Button("Show them all", () => Change(() => _host.ShowAllStartTilesOn(device), SettingsChange.None));
-        var foot = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-        foot.Children.Add(state);
-        foot.Children.Add(all);
-        var body = new StackPanel();
-        body.Children.Add(chips);
-        body.Children.Add(none);
-        body.Children.Add(foot);
-        var made = new List<(IStartTile Tile, string Name, CheckBox Chip)>();
-
-        _loaders.Add(() =>
-        {
-            if (!StartMenu.PinsPerMonitor) return;
-
-            // The chips are only made again when the tiles themselves changed; a click just refills them.
-            var tiles = _host.Pins.Start.ToList();
-            if (!tiles.Select(tile => (tile, tile.Name)).SequenceEqual(made.Select(chip => (chip.Tile, chip.Name))))
-            {
-                chips.Children.Clear();
-                made.Clear();
-                foreach (var tile in tiles)
-                {
-                    FrameworkElement icon;
-                    if (tile is PinnedItem pin)
-                    {
-                        var image = new Image { Width = 16, Height = 16 };
-                        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-                        // The icon may still be loading; the binding picks it up when it arrives.
-                        image.SetBinding(Image.SourceProperty, new System.Windows.Data.Binding("LargeIcon") { Source = pin.Item });
-                        icon = image;
-                    }
-                    else
-                    {
-                        icon = new TextBlock
-                        {
-                            FontFamily = IconFont,
-                            FontSize = 15,
-                            Text = "\uE8B7",
-                            VerticalAlignment = VerticalAlignment.Center,
-                        };
-                    }
-                    icon.Margin = new Thickness(0, 0, 7, 0);
-
-                    var words = new StackPanel { Orientation = Orientation.Horizontal };
-                    words.Children.Add(icon);
-                    words.Children.Add(new TextBlock
-                    {
-                        Text = tile.Name,
-                        MaxWidth = 170,
-                        TextTrimming = TextTrimming.CharacterEllipsis,
-                        VerticalAlignment = VerticalAlignment.Center,
-                    });
-
-                    var chip = new CheckBox { Style = StyleOf("ChoiceChip"), Content = words };
-                    var shown = tile;
-                    chip.Click += (_, _) =>
-                    {
-                        bool show = chip.IsChecked == true;
-                        Change(() => _host.ShowStartTileOn(device, shown, show), SettingsChange.None);
-                    };
-                    chips.Children.Add(chip);
-                    made.Add((tile, tile.Name, chip));
-                }
-            }
-
-            var here = _host.StartPinsShownOn(device);
-            foreach (var (tile, _, chip) in made)
-            {
-                chip.IsChecked = PinStore.Shows(tile, here);
-                // Here, not as the chip is made: a folder's apps change without the chips being made again.
-                chip.ToolTip = tile is PinFolder folder ? $"{folder.Name}: a folder of {folder.Items.Count}" : tile.Name;
-            }
-            none.Visibility = made.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            foot.Visibility = made.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-            int count = made.Count(chip => chip.Chip.IsChecked == true);
-            state.Text = here == null
-                ? "Shows all of them, and the apps pinned later"
-                : $"Shows {count} of {made.Count}";
-            all.IsEnabled = here != null;
-        });
-        return body;
-    }
-
     private Panel StartMenuPage()
     {
         var look = new LookTarget(
@@ -538,7 +444,7 @@ internal sealed partial class SettingsView : UserControl
             () => Settings.Current.StartMenu.Tint, value => Settings.Current.StartMenu.Tint = value,
             StartMenuTint, SettingsChange.StartMenu);
 
-        var page = NewPage("Start menu", "How the menu opens, the recent apps and files it shows, its size, its layout and its look, the apps pinned in Windows, the pinned apps on each monitor, and the list of places.");
+        var page = NewPage("Start menu", "How the menu opens, the recent apps and files it shows, its size, its layout and its look, the apps pinned in Windows, the pinned tiles and the monitors they show on, and the list of places.");
         page.Children.Add(Group("Opening"));
         page.Children.Add(Row("Open with the Windows key",
             "Only while ClearStart has taken the place of the Windows taskbar, not in a preview",
@@ -630,22 +536,21 @@ internal sealed partial class SettingsView : UserControl
         page.Children.Add(Row("Apps pinned there already",
             "Pins the apps in Windows' Start menu that are not pinned here yet, after the others", bringOver));
 
-        page.Children.Add(Group("Pinned apps on each monitor"));
+        // The pins themselves, to arrange; the board and the host keep every change they make.
+        page.Children.Add(Group("Pinned apps"));
         page.Children.Add(Row("Choose the pinned apps for each monitor",
-            "Off: the menu shows every pinned app on every monitor",
+            "Off: every monitor shows every pinned app",
             Toggle(() => StartMenu.PinsPerMonitor, value => StartMenu.PinsPerMonitor = value, SettingsChange.StartMenu)));
-        // The monitors' lines only while that is on. Each choice is the host's, which saves it.
-        var startPinsHint = Hint("A monitor shows every pinned app until one is switched off for it. From then on it " +
-            "shows the ones switched on, and the apps pinned in its own menu. A folder shows with all its apps. " +
-            "Right-clicking between the pinned apps in the menu chooses them there too.");
-        foreach (var screen in Screens())
-        {
-            var line = WideRow(MonitorTitle(screen), null, StartPinChips(screen.DeviceName));
-            _loaders.Add(() => line.Visibility = StartMenu.PinsPerMonitor ? Visibility.Visible : Visibility.Collapsed);
-            page.Children.Add(line);
-        }
-        _loaders.Add(() => startPinsHint.Visibility = StartMenu.PinsPerMonitor ? Visibility.Visible : Visibility.Collapsed);
-        page.Children.Add(startPinsHint);
+        var board = new PinBoard(_host, apply => Change(apply, SettingsChange.None));
+        _loaders.Add(board.Load);
+        page.Children.Add(WideRow("Arrange the pinned apps",
+            "Drag a tile to a new place; the others make way. Click one to change its size", board));
+        var boardHint = Hint("");
+        _loaders.Add(() => boardHint.Text = StartMenu.PinsPerMonitor
+            ? "Where the tiles sit and how big they are is the same on every monitor. A monitor leaves out the tiles " +
+              "hidden on it, and the rest close up. A folder shows or hides with all its apps."
+            : "The menu shows the tiles as they are here. With fewer across, it is narrower.");
+        page.Children.Add(boardHint);
 
         page.Children.Add(Group("Look"));
         AddLookRows(page, "Start menu", look);

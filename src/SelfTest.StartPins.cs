@@ -1,6 +1,4 @@
 using System.IO;
-using System.Windows.Controls;
-using ManagedShell.AppBar;
 
 namespace ClearStart;
 
@@ -242,27 +240,6 @@ internal static partial class SelfTest
             menu.ShowOn(there);
             Expect("the app that named the folder unpinned, on the other monitor", "[4]");
             ExpectChosen("the app that named the folder unpinned", there, "4");
-
-            // The settings page, with a choice on the first real display, scrolled to the group. A stage taller
-            // than the screen would be cut off at the screen's height.
-            settings.PinsPerMonitor = true;
-            var screen = AppBarScreen.FromAllScreens().First();
-            host.ShowStartTileOn(screen.DeviceName, Pin(0), false);
-            var page = new SettingsView(host, SettingsPage.StartMenu) { Width = 880, Height = 700 };
-            var pageStage = new Stage(page, 880, 700);
-            try
-            {
-                await Task.Delay(400);
-                var group = Inside<TextBlock>(page).FirstOrDefault(text => text.Text == "Pinned apps on each monitor");
-                if (group == null) errors.Add("Start pins per monitor: the settings page has no group for the pinned apps on each monitor");
-                else page.ScrollForTest(Math.Max(0, group.TranslatePoint(new System.Windows.Point(), page).Y - 24));
-                await Task.Delay(200);
-                pageStage.Save(Path.Combine(directory, "settings-startmenu-pins-per-monitor.png"));
-            }
-            finally
-            {
-                pageStage.Close();
-            }
 
             settings.PinsPerMonitor = true;
             menu.ShowOn(here);

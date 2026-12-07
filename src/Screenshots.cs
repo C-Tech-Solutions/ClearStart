@@ -391,7 +391,56 @@ internal static partial class SelfTest
 
             await Try("settings-appearance.png", () => Page("settings-appearance.png", SettingsPage.Appearance, 900));
             await Try("settings-taskbar.png", () => Page("settings-taskbar.png", SettingsPage.Taskbar, 950));
-            await Try("settings-start-menu.png", () => Page("settings-start-menu.png", SettingsPage.StartMenu, 2442));
+            // Eight apps pinned, so the board of them on the page takes three rows and the whole page fits one picture.
+            // Made in memory only, and the pins put back after.
+            await Try("settings-start-menu.png", async () =>
+            {
+                var start = Settings.Current.StartMenu;
+                var before = start.Pinned?.ToList();
+                start.Pinned = PathsOf(StandInStartPins.Take(8));
+                host.Pins.ReloadStart();
+                try
+                {
+                    await Page("settings-start-menu.png", SettingsPage.StartMenu, 3000);
+                }
+                finally
+                {
+                    start.Pinned = before;
+                    host.Pins.ReloadStart();
+                }
+            });
+            // The board of pinned tiles on the Start menu page, choosing them for each of two made-up monitors: the
+            // last two tiles hidden on the main one, and a tile chosen. Made in memory only, and put back after.
+            await Try("settings-pinned-apps.png", async () =>
+            {
+                var start = Settings.Current.StartMenu;
+                var before = (start.PinsPerMonitor, taskbar.Monitors);
+                const string main = @"\\.\DISPLAY1";
+                PinBoard.StandInMonitors = new List<PinBoard.Monitor> { new(main, true, 2560, 1440), new(@"\\.\DISPLAY2", false, 1920, 1080) };
+                start.PinsPerMonitor = true;
+                taskbar.Monitors = new Dictionary<string, MonitorSettings>(StringComparer.OrdinalIgnoreCase);
+                var tiles = host.Pins.Start.ToList();
+                host.ShowStartTileOn(main, tiles[^1], false);
+                host.ShowStartTileOn(main, tiles[^2], false);
+                var page = new SettingsView(host, SettingsPage.StartMenu) { Width = 880, Height = 820 };
+                var stage = new Stage(page, 880, 820);
+                try
+                {
+                    await Task.Delay(1500);
+                    Inside<PinBoard>(page).First().Choose(tiles[1]);
+                    var row = RowTitled(page, "Choose the pinned apps for each monitor")
+                        ?? throw new InvalidOperationException("no row for choosing the pinned apps for each monitor");
+                    page.ScrollForTest(Math.Max(0, row.TranslatePoint(new Point(), page).Y - 64));
+                    await Task.Delay(600);
+                    stage.Save(File("settings-pinned-apps.png"));
+                }
+                finally
+                {
+                    stage.Close();
+                    PinBoard.StandInMonitors = null;
+                    (start.PinsPerMonitor, taskbar.Monitors) = before;
+                }
+            });
             await Try("settings-weather.png", async () =>
             {
                 var place = Settings.Current.Weather;

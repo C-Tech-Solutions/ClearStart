@@ -1,0 +1,243 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using ManagedShell.AppBar;
+
+namespace ClearStart;
+
+// The settings page's board of pinned tiles, on a page of its own off the screen. Done in memory with apps from the
+// list, through the calls the mouse makes, on the PC's own monitors; the monitors' entries, the switch and the menu's
+// width are put back after, and the caller puts back the pins. Nothing is saved.
+internal static partial class SelfTest
+{
+    /// <summary>
+    /// A click choosing a tile, tiles dragged to new places and the others making way, a drag called off or let go off
+    /// the board, a tile's size changed, and with the switch on, tiles dragged into the tray to hide them on a monitor
+    /// and out of it to show them there again, the button for it, "Show all", another monitor, a tile unpinned and a
+    /// folder ungrouped.
+    /// </summary>
+    private static async Task<object> CheckPinBoardAsync(ShellHost host, string directory, List<string> errors)
+    {
+        var settings = Settings.Current.StartMenu;
+        var taskbar = Settings.Current.Taskbar;
+        var pins = host.Pins;
+        var start = pins.Start;
+        var paths = host.Apps.Apps.Select(app => AppCatalog.PinPath(app)).OfType<string>()
+            .Where(path => path.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(5).ToList();
+        if (paths.Count < 5) return new { skipped = $"only {paths.Count} app(s) to pin" };
+        var screens = AppBarScreen.FromAllScreens().ToList();
+        if (screens.Count == 0) return new { skipped = "no monitors" };
+        string main = (screens.FirstOrDefault(screen => screen.Primary) ?? screens[0]).DeviceName;
+
+        bool switchBefore = settings.PinsPerMonitor;
+        var monitorsBefore = taskbar.Monitors;
+        int columnsBefore = pins.Columns;
+        var steps = new List<string>();
+        try
+        {
+            taskbar.Monitors = new Dictionary<string, MonitorSettings>(StringComparer.OrdinalIgnoreCase);
+            settings.PinsPerMonitor = false;
+            settings.Pinned = paths.ToList();
+            settings.PinFolders = new List<PinFolderEntry> { new() { Name = "Tools", Items = new List<string> { paths[3], paths[4] } } };
+            settings.TileSizes = null;
+            settings.TilePlaces = null;
+            pins.Columns = 4;
+            pins.ReloadStart();
+
+            // The tiles as numbers, each the app's place in the list above; a folder as [its apps].
+            string Name(IStartTile tile) => tile is PinFolder folder
+                ? $"[{string.Join(" ", folder.Items.Select(pin => paths.IndexOf(pin.Path)))}]"
+                : paths.IndexOf(((PinnedItem)tile).Path).ToString();
+            PinnedItem Pin(int app) => pins.FindStart(paths[app]) ?? throw new InvalidOperationException($"app {app} is not pinned");
+            PinFolder? Folder() => start.OfType<PinFolder>().FirstOrDefault();
+
+            var page = new SettingsView(host, SettingsPage.StartMenu) { Width = 880, Height = 700 };
+            var pageStage = new Stage(page, 880, 700);
+            try
+            {
+                await Task.Delay(400);
+                var board = Inside<PinBoard>(page).FirstOrDefault()
+                    ?? throw new InvalidOperationException("the Start menu page has no board of pinned tiles");
+                var row = RowTitled(page, "Arrange the pinned apps");
+                double top = (row ?? (FrameworkElement)board).TranslatePoint(new Point(), page).Y;
+                page.ScrollForTest(Math.Max(0, top - 70));
+                await Task.Delay(300);
+
+                // The board's tiles, read row by row as it shows them, and where they are: the same as the pins have them
+                // while none is hidden.
+                string Shown() => string.Join(" ", board.OnBoard
+                    .OrderBy(tile => board.SpotShown(tile)?.Y ?? int.MaxValue).ThenBy(tile => board.SpotShown(tile)?.X ?? int.MaxValue)
+                    .Select(Name));
+                void Expect(string what, string shown, bool asKept = true)
+                {
+                    string now = Shown();
+                    string tray = string.Join(" ", board.InTray.Select(Name));
+                    string spots = string.Join(" ", board.OnBoard.Select(tile => $"{Name(tile)}@{board.SpotShown(tile)?.X},{board.SpotShown(tile)?.Y}"));
+                    steps.Add($"{what}: {now} ({spots})" + (tray.Length > 0 ? $"; hidden: {tray}" : ""));
+                    if (now != shown) errors.Add($"Pin board ({what}): it shows {now}, not {shown}");
+                    if (!asKept) return;
+                    foreach (var tile in board.OnBoard.Where(tile => tile.Spot != null && board.SpotShown(tile) != tile.Spot))
+                    {
+                        errors.Add($"Pin board ({what}): {Name(tile)} is shown at {board.SpotShown(tile)}, not where it is kept, {tile.Spot}");
+                    }
+                }
+                void ExpectHidden(string what, string hidden)
+                {
+                    string tray = string.Join(" ", board.InTray.Select(Name));
+                    string chosen = host.StartPinsShownOn(main) is { } shownThere
+                        ? string.Join(" ", start.Where(tile => !PinStore.Shows(tile, shownThere)).Select(Name))
+                        : "";
+                    if (tray != hidden) errors.Add($"Pin board ({what}): the tray holds \"{tray}\", not \"{hidden}\"");
+                    if (chosen != hidden) errors.Add($"Pin board ({what}): the main display hides \"{chosen}\", not \"{hidden}\"");
+                }
+                // A drag as the mouse makes it: taken at the tile's middle, moved there in a few steps, let go.
+                async Task DragAsync(IStartTile tile, Point to, string? picture = null, Action? whileHeld = null)
+                {
+                    var from = board.CentreOf(tile) ?? throw new InvalidOperationException($"{Name(tile)} is not on the board");
+                    if (!board.Press(tile, from)) throw new InvalidOperationException($"{Name(tile)} could not be taken hold of");
+                    for (int step = 1; step <= 4; step++)
+                    {
+                        board.Drag(new Point(from.X + ((to.X - from.X) * step / 4), from.Y + ((to.Y - from.Y) * step / 4)));
+                    }
+                    whileHeld?.Invoke();
+                    if (picture != null)
+                    {
+                        await Task.Delay(150);
+                        pageStage.Save(Path.Combine(directory, picture));
+                    }
+                    board.Release();
+                    await Task.Delay(350);
+                }
+
+                // Off, as it starts: one board, every tile on it, as many places across as the menu has room for.
+                Expect("off, as pinned", "0 1 2 [3 4]");
+                if (board.ShowsMonitors || board.InTray.Count > 0) errors.Add("Pin board: with the switch off, it should show no monitors and no tray");
+                if (board.ColumnsShown != 4) errors.Add($"Pin board: it shows {board.ColumnsShown} places across, not the menu's 4");
+                pageStage.Save(Path.Combine(directory, "settings-pin-board.png"));
+
+                // A click, a press let go where it was, chooses a tile; its size and what can be done with it show under
+                // the board.
+                var one = Pin(1);
+                if (!board.Press(one, board.CentreOf(one) ?? default)) errors.Add("Pin board: a tile could not be clicked");
+                board.Release();
+                if (!ReferenceEquals(board.Picked, one)) errors.Add("Pin board: a click on a tile did not choose it");
+                await Task.Delay(200);
+                pageStage.Save(Path.Combine(directory, "settings-pin-board-chosen.png"));
+
+                // Dragged to the top left: the place is marked while it is held, and the tiles in the way make room.
+                bool marked = false;
+                await DragAsync(Pin(2), board.SpotPoint(default, Pin(2).Size), "settings-pin-board-drag.png", () => marked = board.Marking);
+                if (!marked) errors.Add("Pin board: the place a held tile would go to was not marked");
+                Expect("2 dragged to the top left", "2 0 1 [3 4]");
+                if (!ReferenceEquals(board.Picked, Pin(2))) errors.Add("Pin board: a tile dragged should be the one chosen after");
+
+                // Dragged under the others, to a row of its own; the place it left closes up.
+                await DragAsync(Pin(1), board.SpotPoint(new TileSpot(0, 2), Pin(1).Size));
+                Expect("1 dragged to the row under", "2 0 [3 4] 1");
+                if (board.SpotShown(Pin(1)) != new TileSpot(0, 2)) errors.Add($"Pin board: 1 dragged to 0,2 is shown at {board.SpotShown(Pin(1))}");
+
+                // Called off, or let go off the board: nothing moves.
+                var before = start.ToDictionary(tile => tile, tile => tile.Spot);
+                var zero = Pin(0);
+                var at = board.CentreOf(zero) ?? default;
+                board.Press(zero, at);
+                board.Drag(new Point(at.X + 120, at.Y + 60));
+                board.Cancel();
+                await DragAsync(zero, new Point(-400, -400));
+                if (start.Any(tile => before.TryGetValue(tile, out var spot) && spot != tile.Spot) || board.Marking)
+                {
+                    errors.Add("Pin board: a drag called off, or let go off the board, moved a tile");
+                }
+                Expect("a drag called off, and one let go off the board", "2 0 [3 4] 1");
+
+                // Another size, from the choices under the board: the tiles in its way make room.
+                board.Choose(zero);
+                board.ChooseSize(TileSize.Wide);
+                await Task.Delay(350);
+                if (zero.Size != TileSize.Wide) errors.Add($"Pin board: 0 made wide is {zero.Size}");
+                // Wide, it reaches the folder's place, and the folder moves down a row.
+                Expect("0 made wide", "2 0 1 [3 4]");
+                pageStage.Save(Path.Combine(directory, "settings-pin-board-wide.png"));
+                board.ChooseSize(TileSize.Medium);
+                await Task.Delay(350);
+                if (zero.Size != TileSize.Medium) errors.Add($"Pin board: 0 made medium again is {zero.Size}");
+
+                // On: the monitors, the main display chosen, nothing hidden yet.
+                settings.PinsPerMonitor = true;
+                page.LoadValues();
+                await Task.Delay(200);
+                if (!board.ShowsMonitors || board.Device != main) errors.Add($"Pin board: switched on, it shows {board.Device ?? "no monitor"}, not the main display");
+                ExpectHidden("switched on", "");
+
+                // Into the tray: hidden there, the rest closing up; out of it, shown there again where it is dropped.
+                bool lit = false;
+                await DragAsync(Pin(1), board.TrayPoint, "settings-pin-board-to-tray.png", () => lit = board.TrayLit);
+                if (!lit) errors.Add("Pin board: the tray was not lit while a tile was held over it");
+                ExpectHidden("1 dragged into the tray", "1");
+                Expect("1 dragged into the tray", "2 0 [3 4]", asKept: false);
+                pageStage.Save(Path.Combine(directory, "settings-pin-board-hidden.png"));
+                await DragAsync(Pin(1), board.SpotPoint(new TileSpot(2, 2), Pin(1).Size));
+                ExpectHidden("1 dragged out of the tray", "");
+                Expect("1 dragged out of the tray, under 0", "2 0 1 [3 4]");
+                if (board.SpotShown(Pin(1)) != new TileSpot(2, 2)) errors.Add($"Pin board: 1 dragged out of the tray to 2,2 is shown at {board.SpotShown(Pin(1))}");
+
+                // The button under the board, and a folder, which goes with its apps.
+                board.Choose(Pin(2));
+                board.ToggleHidden();
+                ExpectHidden("2 hidden with the button", "2");
+                board.ToggleHidden();
+                ExpectHidden("2 shown with the button", "");
+                await DragAsync(Folder()!, board.TrayPoint);
+                ExpectHidden("the folder dragged into the tray", "[3 4]");
+
+                // Another monitor has its own choice; "Show all" brings every tile back on the one chosen.
+                if (screens.FirstOrDefault(screen => screen.DeviceName != main) is { } other)
+                {
+                    board.SelectMonitor(other.DeviceName);
+                    await Task.Delay(200);
+                    if (board.Device != other.DeviceName || board.InTray.Count > 0) errors.Add("Pin board: another monitor should show its own tiles, none hidden");
+                    board.SelectMonitor(main);
+                    await Task.Delay(200);
+                    if (board.InTray.Count != 1) errors.Add("Pin board: back on the main display, the folder should still be hidden there");
+                }
+                var showAll = Inside<Button>(board).FirstOrDefault(button => AutomationProperties.GetName(button) == "Show all");
+                if (showAll == null) errors.Add("Pin board: there is no \"Show all\" button");
+                else
+                {
+                    showAll.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    await Task.Delay(300);
+                    if (host.StartPinsShownOn(main) != null || board.InTray.Count > 0) errors.Add("Pin board: \"Show all\" did not show every tile again");
+                }
+
+                // Unpinned, and a folder ungrouped, from the button under the board.
+                board.Choose(Pin(2));
+                board.RemoveChosen();
+                await Task.Delay(300);
+                if (pins.FindStart(paths[2]) != null) errors.Add("Pin board: \"Unpin\" did not unpin the tile chosen");
+                board.Choose(Folder());
+                board.RemoveChosen();
+                await Task.Delay(300);
+                if (Folder() != null) errors.Add("Pin board: \"Ungroup\" did not ungroup the folder chosen");
+                Expect("2 unpinned, the folder ungrouped", "0 1 3 4");
+
+                // Off again: one board, the tray and the monitors gone.
+                settings.PinsPerMonitor = false;
+                page.LoadValues();
+                if (board.ShowsMonitors || board.InTray.Count > 0) errors.Add("Pin board: switched off again, the monitors and the tray should go");
+            }
+            finally
+            {
+                pageStage.Close();
+            }
+            return new { steps };
+        }
+        finally
+        {
+            settings.PinsPerMonitor = switchBefore;
+            taskbar.Monitors = monitorsBefore;
+            pins.Columns = columnsBefore;
+        }
+    }
+}

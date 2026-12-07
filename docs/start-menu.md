@@ -135,6 +135,12 @@ front** on a tile's right-click menu puts it at the top left.
 Tiles from before this version are laid out in the order they were in, row by row, until you move
 one. Where each tile is is kept in ClearStart's settings file.
 
+The tiles can also be arranged without opening the menu, under **Settings → Start menu → Arrange
+the pinned apps**. The board there shows them as the menu does, as many places across as the menu
+has room for. Drag a tile to a new place and the others make way, as in the menu; let go off the
+board, or press Esc, and nothing moves. Click a tile to choose it: under the board are its size and
+a button to unpin it, or to ungroup a folder. Right-click a tile for the same choices.
+
 ## Folders of pins
 
 Drop one pinned tile on another to put them in a folder. The folder's tile shows its first four
@@ -214,8 +220,19 @@ With it on, right-click a tile or a folder and choose **Hide on this monitor** t
 there, and tick it under **Pinned apps on this monitor** to bring it back; **All of them** puts
 every one back on that monitor. With
 more than one taskbar, **Hide on this monitor** is there with the switch off too, and switches it
-on. The settings page has a line for each monitor with a chip for each pinned app and folder, and
-**Show them all**, to choose them there.
+on.
+
+The board under **Settings → Start menu → Arrange the pinned apps** chooses them too. With the
+switch on, it has a button for each monitor above it and a tray under it. Choose a monitor, then
+drag the tiles it should leave out into the tray, **Hidden on Display 1**, and drag them back onto
+the board to show them there again, where you drop them. The eye button next to a chosen tile's
+size hides or shows it on that monitor, and **Show all** puts every tile back there. Where the
+tiles sit and how big they are is the same on every monitor: a monitor leaves out the tiles hidden
+on it, and the rest close up.
+
+<p align="center">
+  <img src="images/settings-pinned-apps.png" width="600" alt="The board of pinned tiles in the settings window, with a button for each monitor above it and two tiles hidden on the first monitor in the tray under it">
+</p>
 
 - A monitor shows every pinned app until one is switched off for it. From then on it shows the
   ones switched on.

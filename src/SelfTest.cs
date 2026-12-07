@@ -1415,6 +1415,15 @@ internal static partial class SelfTest
                     {
                         errors.Add("Start pins per monitor: " + ex);
                     }
+                    // The settings page's board of the pinned tiles, on a page of its own.
+                    try
+                    {
+                        report["pinBoard"] = await CheckPinBoardAsync(host, directory, errors);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add("Pin board: " + ex);
+                    }
                     try
                     {
                         report["menuFit"] = await CheckMenuFitsPinsAsync(host, directory, errors);

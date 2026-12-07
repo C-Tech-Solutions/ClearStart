@@ -21,7 +21,7 @@ effect as you make them and are saved to [the settings file](settings-file.md).
 | --- | --- |
 | **Appearance** | How see-through the bars are, what shows behind them, their color, the color of the text and glyphs, and the Start button's design |
 | **Taskbar** | Which monitors have a bar and where it sits, what the bars show, and how big the icons are |
-| **Start menu** | How the menu opens, whether its search finds files, the recent apps and files, its size, its layout and its look, the apps pinned in Windows, the pinned apps on each monitor, and the list of places. See [the start menu](start-menu.md) |
+| **Start menu** | How the menu opens, whether its search finds files, the recent apps and files, its size, its layout and its look, the apps pinned in Windows, a board to arrange the pinned tiles and choose them for each monitor, and the list of places. See [the start menu](start-menu.md) |
 | **Weather** | Show or hide, location, units, and how often to update |
 | **General** | Start with Windows, updates, the settings file, the log folder, the version, exit |
 
