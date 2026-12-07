@@ -183,6 +183,14 @@ internal static partial class SelfTest
                 Expect("1 dragged out of the tray, under 0", "2 0 1 [3 4]");
                 if (board.SpotShown(Pin(1)) != new TileSpot(2, 2)) errors.Add($"Pin board: 1 dragged out of the tray to 2,2 is shown at {board.SpotShown(Pin(1))}");
 
+                // The first tile hidden, its column closing up, then dropped back on the top left: it goes there, not
+                // after the tile that showed first while it was hidden.
+                await DragAsync(Pin(2), board.TrayPoint);
+                ExpectHidden("2 dragged into the tray", "2");
+                await DragAsync(Pin(2), board.SpotPoint(default, Pin(2).Size));
+                ExpectHidden("2 dragged back to the top left", "");
+                Expect("2 dragged back to the top left", "2 0 1 [3 4]");
+
                 // The button under the board, and a folder, which goes with its apps.
                 board.Choose(Pin(2));
                 board.ToggleHidden();

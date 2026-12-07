@@ -35,6 +35,7 @@ internal sealed class PinBoard : Border
     private static readonly Brush WellFill = Ui.Brush(Color.FromArgb(0x30, 0x00, 0x00, 0x00));
     private static readonly Brush WellLine = Ui.Brush(Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
     private static readonly Brush TrayLine = Ui.Brush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF));
+    private static readonly Brush GhostBack = Ui.Brush(Color.FromRgb(0x26, 0x26, 0x26));
 
     private static readonly (TileSize Size, string Name)[] Sizes =
     {
@@ -93,6 +94,7 @@ internal sealed class PinBoard : Border
     private Point _pressed, _at, _grab;
     private bool _moved;
     private BoardTile? _ghost;
+    private Border? _ghostCard;
     private readonly Border _mark;
     private bool _loadQueued;
 
@@ -456,11 +458,22 @@ internal sealed class PinBoard : Border
             Cursor = Cursors.Hand,
             Child = row,
             ToolTip = TipOf(tile),
+            Focusable = true,
+            FocusVisualStyle = null,
         };
         AutomationProperties.SetName(chip, tile.Name);
         PaintChip(chip, tile);
         chip.MouseEnter += (_, _) => PaintChip(chip, tile);
         chip.MouseLeave += (_, _) => PaintChip(chip, tile);
+        // From the keyboard: Tab to one chooses it, for the row under the board; the menu key opens its menu.
+        chip.GotKeyboardFocus += (_, _) => { if (_held == null && !ReferenceEquals(_picked, tile)) Pick(tile); };
+        chip.KeyDown += (_, e) => Ui.Safe(() =>
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key != Key.Apps && !(key == Key.F10 && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))) return;
+            OpenMenu(tile, chip, keyboard: true);
+            e.Handled = true;
+        }, "Opening a hidden tile's menu");
         chip.PreviewMouseLeftButtonDown += (_, e) => Ui.Safe(() =>
         {
             if (!Press(tile, e.GetPosition(_root))) return;
@@ -670,8 +683,8 @@ internal sealed class PinBoard : Border
         }
 
         double scale = _scale.ScaleX;
-        Canvas.SetLeft(_ghost!, at.X - (_grab.X - TileMargin) * scale);
-        Canvas.SetTop(_ghost!, at.Y - (_grab.Y - TileMargin) * scale);
+        Canvas.SetLeft(_ghostCard!, at.X - (_grab.X - TileMargin) * scale);
+        Canvas.SetTop(_ghostCard!, at.Y - (_grab.Y - TileMargin) * scale);
 
         bool overTray = OverTray(at);
         PaintTray(overTray);
@@ -703,13 +716,17 @@ internal sealed class PinBoard : Border
         if (_held is not { } tile) return;
         var (fromTray, moved, at) = (_heldFromTray, _moved, _at);
         var ghost = _ghost is { } held ? Where(held) : null;
-        bool toTray = moved && !fromTray && OverTray(at);
-        var spot = moved && !toTray ? SpotAt(at) : null;
+        // Over the tray, as the drag shows it: one from the board is hidden, and one from the tray stays hidden.
+        bool overTray = moved && OverTray(at);
+        bool toTray = overTray && !fromTray;
+        var spot = moved && !overTray ? SpotAt(at) : null;
         Unhold();
 
         if (!moved)
         {
-            Pick(tile);
+            // A click: choose it, and catch up with any change to the pins that came while it was held.
+            _picked = tile;
+            Load();
             return;
         }
         if (toTray)
@@ -720,7 +737,8 @@ internal sealed class PinBoard : Border
         }
         if (spot is { } shown && (fromTray || shown != ShownSpot(tile)))
         {
-            var whole = _grid.WholeSpot(shown);
+            // One shown again goes to the first of any columns and rows hidden here before the spot, which may be its own.
+            var whole = _grid.WholeSpot(shown, first: fromTray);
             _picked = tile;
             Apply(() =>
             {
@@ -746,8 +764,8 @@ internal sealed class PinBoard : Border
     {
         _held = null;
         _moved = false;
-        if (_ghost != null) _overlay.Children.Remove(_ghost);
-        _ghost = null;
+        if (_ghostCard != null) _overlay.Children.Remove(_ghostCard);
+        (_ghost, _ghostCard) = (null, null);
         _mark.Visibility = Visibility.Collapsed;
         PaintTray(false);
         if (_root.IsMouseCaptured) _root.ReleaseMouseCapture();
@@ -761,15 +779,21 @@ internal sealed class PinBoard : Border
             Margin = new Thickness(0),
             Width = across * TileGrid.HalfWidth - (2 * TileMargin),
             Height = down * TileGrid.HalfHeight - (2 * TileMargin),
-            LayoutTransform = new ScaleTransform(_scale.ScaleX, _scale.ScaleY),
-            Opacity = 0.94,
-            IsHitTestVisible = false,
-            Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Opacity = 0.45, Direction = 270 },
         };
         _ghost.SetValue(TileGrid.ShownProperty, tile.Size);
         _ghost.Refresh();
         _ghost.Picked = true;
-        _overlay.Children.Add(_ghost);
+        // On a solid card, so the tiles it passes over don't show through it.
+        _ghostCard = new Border
+        {
+            Background = GhostBack,
+            CornerRadius = new CornerRadius(8),
+            Child = _ghost,
+            LayoutTransform = new ScaleTransform(_scale.ScaleX, _scale.ScaleY),
+            IsHitTestVisible = false,
+            Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Opacity = 0.45, Direction = 270 },
+        };
+        _overlay.Children.Add(_ghostCard);
         // What it was taken from stays, faint, until it is let go.
         if (_views.TryGetValue(tile, out var view) && view.IsVisible) view.Opacity = 0.3;
         if (_chipOf.TryGetValue(tile, out var chip)) chip.Opacity = 0.3;
