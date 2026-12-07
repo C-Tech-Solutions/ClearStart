@@ -140,6 +140,19 @@ one by clicking it on a real desktop:
 These are in the code, and build, but have not been run on a real desktop yet, or only in part,
 as each one says:
 
+- **Recent apps and files in the start menu:** while nothing is typed, the last four apps opened
+  from the menu and the last four files from Windows' list of recent items are above All apps, each
+  under a heading of its own, with a switch for each under **Settings → Start menu → Recent**. Both
+  are on unless switched off. The self-test keeps apps in the order they are opened, each once and
+  no more than twelve, and leaves out a pinned file. It tries a menu of its own with two apps of the
+  list as the recent ones and made-up files in a folder of its own as the recent files: a folder,
+  a file gone since and the same file twice are left out, the rows are in their order under their
+  headings with every app after them, the arrow keys pass the headings by, typing shows the results
+  alone, an app opened goes first, and each switch, on the menu and clicked on a settings page of
+  its own, takes its rows away. It also reads the real list of recent items of the PC it runs on,
+  and keeps only how many there are; the PC it was run on had none, so no real recent file has
+  been shown yet. Not tried on a real desktop, or by hand.
+
 - **Setup's boxes, all ticked to begin with:** the box for the Windows-key helper is ticked like
   the other two, and Setup starts from ticked boxes every time it is run by hand, where it used to
   bring back what the last install had. That left **Start ClearStart when I sign in** unticked

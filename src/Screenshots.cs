@@ -391,7 +391,7 @@ internal static partial class SelfTest
 
             await Try("settings-appearance.png", () => Page("settings-appearance.png", SettingsPage.Appearance, 900));
             await Try("settings-taskbar.png", () => Page("settings-taskbar.png", SettingsPage.Taskbar, 950));
-            await Try("settings-start-menu.png", () => Page("settings-start-menu.png", SettingsPage.StartMenu, 2236));
+            await Try("settings-start-menu.png", () => Page("settings-start-menu.png", SettingsPage.StartMenu, 2442));
             await Try("settings-weather.png", async () =>
             {
                 var place = Settings.Current.Weather;
