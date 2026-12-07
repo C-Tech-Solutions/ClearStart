@@ -40,8 +40,14 @@ internal static partial class SelfTest
         Expect(defaults.ShowRecentApps && defaults.ShowRecentFiles && defaults.RecentApps == null
             && !off.ShowRecentApps && !off.ShowRecentFiles && off.RecentApps?.SingleOrDefault() == "x",
             "both are shown unless the settings file has startMenu.showRecentApps or showRecentFiles as false");
-        Expect(!Settings.Write(Settings.Parse("{}")).Contains("recentApps", StringComparison.Ordinal),
+        Expect(!Settings.Write(Settings.Parse("{}")).Contains("\"recentApps\"", StringComparison.Ordinal),
             "with no app kept yet, the settings file has no list of them");
+        var counts = Settings.Parse("""{"startMenu":{"recentAppsCount":7,"recentFilesCount":2}}""").StartMenu;
+        var outside = Settings.Parse("""{"startMenu":{"recentAppsCount":0,"recentFilesCount":99}}""").StartMenu;
+        Expect(defaults.RecentAppsCount == Recents.ShownAtFirst && defaults.RecentFilesCount == Recents.ShownAtFirst
+            && counts.RecentAppsCount == 7 && counts.RecentFilesCount == 2
+            && outside.RecentAppsCount == 1 && outside.RecentFilesCount == Recents.MostShown,
+            $"the menu shows {Recents.ShownAtFirst} of each unless startMenu.recentAppsCount or recentFilesCount ask for 1 to {Recents.MostShown}");
 
         // Which of the apps kept are shown: those in the list of apps, as many as the menu shows.
         var listed = host.Apps.Apps
@@ -50,20 +56,26 @@ internal static partial class SelfTest
             .DistinctBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase)
             // The rows are told apart by name below: two apps of the same name would look like one.
             .DistinctBy(entry => entry.App.DisplayName ?? "", StringComparer.OrdinalIgnoreCase)
-            .Take(Recents.Shown + 2)
+            .Take(Recents.ShownAtFirst + 2)
             .ToList();
-        if (listed.Count < Recents.Shown + 1)
+        if (listed.Count < Recents.ShownAtFirst + 1)
         {
             steps.Add($"the recent apps: not tried, the list has {listed.Count} apps");
             return new { steps };
         }
         var (appA, keyA) = (listed[0].App, listed[0].Key!);
         var (appB, keyB) = (listed[1].App, listed[1].Key!);
-        var shown = Recents.Apps(new[] { keyB, "not an app of the list", keyA.ToUpperInvariant(), keyB }, host.Apps.Apps);
+        var shown = Recents.Apps(new[] { keyB, "not an app of the list", keyA.ToUpperInvariant(), keyB }, host.Apps.Apps,
+            Recents.ShownAtFirst);
         Expect(shown.Count == 2 && ReferenceEquals(shown[0], appB) && ReferenceEquals(shown[1], appA),
             "the apps kept are found in the list by their keys, each once and in their order; one not in it is left out");
-        Expect(Recents.Apps(listed.Select(entry => entry.Key!).ToList(), host.Apps.Apps).Count == Recents.Shown,
-            $"no more than {Recents.Shown} apps are shown");
+        var allKept = listed.Select(entry => entry.Key!).ToList();
+        int appsAtFirst = Recents.Apps(allKept, host.Apps.Apps, Recents.ShownAtFirst).Count;
+        int appsAskedFor = Recents.Apps(allKept, host.Apps.Apps, 2).Count;
+        int appsMost = Recents.Apps(allKept, host.Apps.Apps, Recents.MostShown).Count;
+        Expect(appsAtFirst == Recents.ShownAtFirst && appsAskedFor == 2 && appsMost == allKept.Count,
+            $"no more apps are shown than asked for: {appsAtFirst} of {Recents.ShownAtFirst}, {appsAskedFor} of 2, " +
+            $"{appsMost} of the {allKept.Count} kept with {Recents.MostShown} asked for");
 
         // Recent files of the self-test's own.
         string folder = Path.Combine(directory, "recent files");
@@ -78,28 +90,37 @@ internal static partial class SelfTest
         {
             new(gone, false), new(report, false), new(inner, false), new(report.ToUpperInvariant(), false), new(sheet, false),
         };
-        var many = Enumerable.Range(1, Recents.Shown + 2).Select(number =>
+        var many = Enumerable.Range(1, Recents.ShownAtFirst + 2).Select(number =>
         {
             string path = Path.Combine(folder, $"Zzqr more {number}.txt");
             File.WriteAllText(path, "Made by ClearStart's self-test.");
             return new FoundFile(path, false);
         }).ToList();
         string Names(IEnumerable<FileResult> rows) => string.Join(", ", rows.Select(row => row.FileName));
-        var rows = await Task.Run(() => Recents.Rows(made));
+        var rows = await Task.Run(() => Recents.Rows(made, Recents.ShownAtFirst));
         string read = Names(rows);
         foreach (var row in rows) row.Dispose();
-        rows = await Task.Run(() => Recents.Rows(many));
-        int most = rows.Count;
-        foreach (var row in rows) row.Dispose();
+        async Task<int> HowMany(int count)
+        {
+            var some = await Task.Run(() => Recents.Rows(many, count));
+            foreach (var row in some) row.Dispose();
+            return some.Count;
+        }
+        int filesAtFirst = await HowMany(Recents.ShownAtFirst), filesAskedFor = await HowMany(2), filesMost = await HowMany(Recents.MostShown);
         Expect(read == "Zzqr report.txt, Zzqr sheet.csv",
             $"each recent file once, in Windows' order; a folder and a file gone since are left out: {read}");
-        Expect(most == Recents.Shown, $"no more than {Recents.Shown} files are shown");
+        Expect(filesAtFirst == Recents.ShownAtFirst && filesAskedFor == 2 && filesMost == many.Count,
+            $"no more files are shown than asked for: {filesAtFirst} of {Recents.ShownAtFirst}, {filesAskedFor} of 2, " +
+            $"{filesMost} of {many.Count} with {Recents.MostShown} asked for");
 
         // The menu, with those as the recent files and the first two apps of the list as the recent apps.
         var settings = Settings.Current.StartMenu;
         var before = (settings.ShowRecentApps, settings.ShowRecentFiles, settings.RecentApps);
+        var countsBefore = (settings.RecentAppsCount, settings.RecentFilesCount);
         settings.ShowRecentApps = true;
         settings.ShowRecentFiles = true;
+        settings.RecentAppsCount = Recents.ShownAtFirst;
+        settings.RecentFilesCount = Recents.ShownAtFirst;
         settings.RecentApps = new List<string> { keyA, keyB };
         var menu = new StartMenuView(host, () => { }) { Width = settings.Width, Height = settings.Height };
         menu.RecentFileSource = () => made;
@@ -160,6 +181,17 @@ internal static partial class SelfTest
             menu.SetQuery("");
             Expect(searching && menu.ListHeader == null && menu.TopResults(1).SingleOrDefault() == "# Recent apps",
                 "while something is typed, no recent rows are shown; cleared, they are back");
+
+            // Fewer of each, as the settings ask.
+            settings.RecentAppsCount = 1;
+            settings.RecentFilesCount = 1;
+            await OpenAsync();
+            recent = Shape(menu.RecentRows);
+            Expect(recent == $"# Recent apps | app A | # Recent files | {files[0].Name} | # All apps",
+                $"one of each asked for: the newest app and the newest file: {recent}");
+            settings.RecentAppsCount = Recents.ShownAtFirst;
+            settings.RecentFilesCount = Recents.ShownAtFirst;
+            await OpenAsync();
 
             // An app opened from the menu goes first.
             menu.Remember(AppCatalog.PinPath(appB));
@@ -224,6 +256,22 @@ internal static partial class SelfTest
                 Flip(apps, true);
                 Flip(recentFiles, true);
                 Expect(settings.ShowRecentApps && settings.ShowRecentFiles, "switched on again there, both are on again");
+
+                // How many, next to each switch.
+                Slider? HowManySlider(string title) => RowTitled(page, title) is { } row ? Inside<Slider>(row).FirstOrDefault() : null;
+                var appsCount = HowManySlider("Recent apps");
+                var filesCount = HowManySlider("Recent files");
+                Expect(appsCount?.Value == Recents.ShownAtFirst && filesCount?.Value == Recents.ShownAtFirst
+                    && appsCount.Minimum == 1 && appsCount.Maximum == Recents.MostShown,
+                    $"the settings page has a slider for how many of each, at {Recents.ShownAtFirst}, from 1 to {Recents.MostShown}");
+                if (appsCount != null) appsCount.Value = 7;
+                if (filesCount != null) filesCount.Value = 2;
+                Expect(settings.RecentAppsCount == 7 && settings.RecentFilesCount == 2, "moved there, the sliders set how many");
+                Flip(apps, false);
+                bool resting = appsCount?.IsEnabled == false && filesCount?.IsEnabled == true;
+                Flip(apps, true);
+                Expect(resting && appsCount?.IsEnabled == true, "a slider rests while its switch is off");
+                pageStage.Save(Path.Combine(directory, "settings-recent-counts.png"));
             }
             finally
             {
@@ -240,6 +288,7 @@ internal static partial class SelfTest
         finally
         {
             (settings.ShowRecentApps, settings.ShowRecentFiles, settings.RecentApps) = before;
+            (settings.RecentAppsCount, settings.RecentFilesCount) = countsBefore;
             if (!detached) menu.Detach();
             stage.Close();
             await Task.Delay(100);
@@ -258,7 +307,7 @@ internal static partial class SelfTest
         bool keeps = Recents.WindowsKeepsThem();
         var real = await Task.Run(Recents.Files);
         long readIn = clock.ElapsedMilliseconds;
-        rows = await Task.Run(() => Recents.Rows(real));
+        rows = await Task.Run(() => Recents.Rows(real, Recents.ShownAtFirst));
         int realRows = rows.Count;
         foreach (var row in rows) row.Dispose();
         return new

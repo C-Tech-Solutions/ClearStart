@@ -11,17 +11,23 @@ namespace ClearStart;
 /// </summary>
 internal static class Recents
 {
-    /// <summary>How many of each the menu shows.</summary>
-    public const int Shown = 4;
+    /// <summary>How many of each the menu shows unless the settings ask for another number.</summary>
+    public const int ShownAtFirst = 4;
 
-    /// <summary>How many apps are kept: more than are shown, so one uninstalled leaves its place to the next.</summary>
+    /// <summary>
+    /// How many apps are kept: as many as the menu can be asked to show, so that with fewer shown one uninstalled leaves
+    /// its place to the next.
+    /// </summary>
     public const int Kept = 12;
+
+    /// <summary>The most of each the menu can be asked to show.</summary>
+    public const int MostShown = Kept;
 
     /// <summary>
     /// How many of Windows' recent items are looked at, newest first: some are folders, and some are gone since, and
     /// each gives its place to the next.
     /// </summary>
-    private const int Tried = 24;
+    private const int Tried = MostShown * 3;
 
     /// <summary>
     /// Puts an app opened from the menu first among the recent ones, once, and lets the oldest go past
@@ -39,10 +45,11 @@ internal static class Recents
     }
 
     /// <summary>
-    /// The recent apps to show, newest first: those still in the list of apps, as many as the menu shows. An app opened
-    /// from a pin of a file of its own (a program from a folder, a shortcut) is not in the list, and is not shown.
+    /// The recent apps to show, newest first: those still in the list of apps, no more than <paramref name="count"/>.
+    /// An app opened from a pin of a file of its own (a program from a folder, a shortcut) is not in the list, and is
+    /// not shown.
     /// </summary>
-    public static List<ShellItem> Apps(IReadOnlyList<string>? keys, IEnumerable<ShellItem> catalog)
+    public static List<ShellItem> Apps(IReadOnlyList<string>? keys, IEnumerable<ShellItem> catalog, int count)
     {
         var apps = new List<ShellItem>();
         if (keys == null || keys.Count == 0) return apps;
@@ -53,7 +60,7 @@ internal static class Recents
         }
         foreach (string? key in keys)
         {
-            if (apps.Count == Shown) break;
+            if (apps.Count >= count) break;
             if (!string.IsNullOrEmpty(key) && byKey.TryGetValue(key, out var app) && !apps.Contains(app)) apps.Add(app);
         }
         return apps;
@@ -101,17 +108,17 @@ internal static class Recents
     }
 
     /// <summary>
-    /// The menu's rows for the newest recent files: each one once, folders left out, and one that is gone since
-    /// leaving its row to the next. Windows is asked about each, and is slow to answer for one on a share that cannot
-    /// be reached, so not for the UI's thread.
+    /// The menu's rows for the newest recent files, no more than <paramref name="count"/>: each one once, folders left
+    /// out, and one that is gone since leaving its row to the next. Windows is asked about each, and is slow to answer
+    /// for one on a share that cannot be reached, so not for the UI's thread.
     /// </summary>
-    public static List<FileResult> Rows(List<FoundFile>? found)
+    public static List<FileResult> Rows(List<FoundFile>? found, int count)
     {
         var rows = new List<FileResult>();
         if (found == null) return rows;
         foreach (var file in found.DistinctBy(file => file.Path, StringComparer.OrdinalIgnoreCase))
         {
-            if (rows.Count == Shown) break;
+            if (rows.Count >= count) break;
             if (file.IsFolder || Directory.Exists(file.Path)) continue;
             if (FileResult.Of(file) is { } row) rows.Add(row);
         }

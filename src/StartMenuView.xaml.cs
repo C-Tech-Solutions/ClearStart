@@ -628,7 +628,7 @@ public partial class StartMenuView : UserControl
         var rows = new List<object>();
         if (settings.ShowRecentApps)
         {
-            var apps = Recents.Apps(settings.RecentApps, _host.Apps.Apps);
+            var apps = Recents.Apps(settings.RecentApps, _host.Apps.Apps, settings.RecentAppsCount);
             if (apps.Count > 0)
             {
                 rows.Add(new ListHeading("Recent apps", First: true));
@@ -675,7 +675,8 @@ public partial class StartMenuView : UserControl
             {
                 _readAgain = false;
                 var read = RecentFileSource;
-                var rows = await Task.Run(() => Recents.Rows(read()));
+                int count = Settings.Current.StartMenu.RecentFilesCount;
+                var rows = await Task.Run(() => Recents.Rows(read(), count));
                 if (_detached)
                 {
                     foreach (var row in rows) row.Dispose();
