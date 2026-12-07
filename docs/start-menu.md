@@ -136,10 +136,23 @@ Tiles from before this version are laid out in the order they were in, row by ro
 one. Where each tile is is kept in ClearStart's settings file.
 
 The tiles can also be arranged without opening the menu, under **Settings → Start menu → Arrange
-the pinned apps**. The board there shows them as the menu does, as many places across as the menu
-has room for. Drag a tile to a new place and the others make way, as in the menu; let go off the
-board, or press Esc, and nothing moves. Click a tile to choose it: under the board are its size and
-a button to unpin it, or to ungroup a folder. Right-click a tile for the same choices.
+the pinned apps**. The board there shows them as the menu does: as many places across as the menu
+has room for, and as many rows as it shows without scrolling, as the menu last found when it
+opened. When the tiles reach past those rows, the menu scrolls to the rest: the board shows them
+under a dashed line, with a row to spare under the tiles. Drag a tile to a new place and the others
+make way, as in the menu; let go off the board, or press Esc, and nothing moves. Click a tile to
+choose it: under the board are its size and a button to unpin it, or to ungroup a folder.
+Right-click a tile for the same choices.
+
+**Pin an app**, above the board, pins an app that is not pinned yet. Type a few letters of its name
+to find it in the list of apps, then click it, or press Enter for the one highlighted. **Browse for
+a program…** at the bottom of the list pins any program, shortcut or file instead. The new tile goes
+in the first free place after the others, chosen, so it can be moved or sized at once. With the
+pinned apps chosen for each monitor, it shows on the monitor chosen above the board.
+
+<p align="center">
+  <img src="images/settings-pin-an-app.png" width="320" alt="The list Pin an app opens: a search box, apps that are not pinned yet with their icons, and Browse for a program at the bottom">
+</p>
 
 ## Folders of pins
 

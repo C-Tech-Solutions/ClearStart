@@ -600,6 +600,12 @@ internal sealed class PinStore
     /// </summary>
     internal int Columns { get; set; } = 4;
 
+    /// <summary>
+    /// How many rows of tiles the start menu shows at its tallest without scrolling, as the menu last found: the board of
+    /// tiles on the settings page shows that many at least.
+    /// </summary>
+    internal int Rows { get; set; } = 5;
+
     private IEnumerable<IStartTile> Placed() => _start.Where(tile => tile.Spot != null);
 
     /// <summary>

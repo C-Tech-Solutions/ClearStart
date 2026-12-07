@@ -3,17 +3,20 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using ManagedShell.AppBar;
+using ManagedShell.ShellFolders;
 
 namespace ClearStart;
 
 /// <summary>
 /// The start menu's pinned tiles on the settings page, drawn smaller, to arrange: a tile is dragged to another place, the
-/// others making way for it as they do in the menu, and a click on one chooses it, to change its size or unpin it.
+/// others making way for it as they do in the menu, and a click on one chooses it, to change its size or unpin it. The
+/// board is as big as the menu's room for tiles, and a button over it pins another app.
 /// <para>While each monitor has its own pinned apps, a row of monitors on top chooses whose tiles the board shows. The
 /// tiles hidden on that monitor wait in a tray under the board: dragged onto the board they show there again, and a tile
 /// dragged into the tray is hidden there. Where tiles sit and how big they are is the same on every monitor; a monitor
@@ -52,15 +55,17 @@ internal sealed class PinBoard : Border
 
     private readonly DockPanel _header = new() { Margin = new Thickness(0, 0, 0, 10), LastChildFill = false };
     private readonly StackPanel _monitors = new() { Orientation = Orientation.Horizontal };
+    private readonly Border _monitorTrack;
     private readonly TextBlock _count = Note("");
     private readonly Button _showAll;
+    private readonly Button _add;
 
     private readonly Border _well;
     private readonly ScaleTransform _scale = new(MostScale, MostScale);
     private readonly Grid _stage = new() { HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Cells _cells = new();
     private readonly TileGrid _grid = new() { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly TextBlock _empty = Note("Nothing is pinned to Start yet. Right-click an app in the menu's list of apps to pin it.");
+    private readonly TextBlock _empty = Note("Nothing is pinned to Start yet. Choose “Pin an app” to pin one.");
 
     private readonly Grid _tray = new() { Margin = new Thickness(0, 10, 0, 0) };
     private readonly Rectangle _trayEdge;
@@ -83,9 +88,15 @@ internal sealed class PinBoard : Border
     private readonly Dictionary<IStartTile, Border> _chipOf = new();
     private List<Monitor> _screens = new();
 
-    // The monitor whose tiles the board shows, while each has its own; and the tile chosen, for the row under the board.
+    // Whether each monitor has its own tiles, and the one whose tiles the board shows; and the tile chosen, for the row
+    // under the board.
+    private bool _each;
     private string? _device;
     private IStartTile? _picked;
+
+    // The list of apps to pin, while it is open, and when it last closed.
+    private Popup? _picker;
+    private DateTime _pickerClosed;
 
     // The drag under way: the tile held, whether it came from the tray, where on it the pointer took hold (in the
     // board's own units), and where it is now.
@@ -98,7 +109,6 @@ internal sealed class PinBoard : Border
     private Border? _ghostCard;
     private readonly Border _mark;
     private bool _loadQueued;
-    private int _spareRows = 1;
 
     /// <param name="host">The pins, and each monitor's choice of them.</param>
     /// <param name="change">Applies a change the way every other control on the page does, which loads them all again.</param>
@@ -111,10 +121,16 @@ internal sealed class PinBoard : Border
         _pickedLine = Ui.Brush(accent);
         _heldFill = Ui.Brush(Color.FromArgb(0x26, accent.R, accent.G, accent.B));
 
-        // ---- on top: the monitors, how many tiles the chosen one shows, and a button to show them all there again
-        var track = Track(_monitors);
-        DockPanel.SetDock(track, Dock.Left);
-        _header.Children.Add(track);
+        // ---- on top: a button to pin another app; and while each monitor has its own tiles, the monitors, how many tiles
+        // the chosen one shows, and a button to show them all there again
+        _monitorTrack = Track(_monitors);
+        DockPanel.SetDock(_monitorTrack, Dock.Left);
+        _header.Children.Add(_monitorTrack);
+        _add = TextButton(0xE710, "Pin an app", ShowPicker, "Opening the list of apps to pin");
+        _add.ToolTip = "Pin another app to Start: choose it from the list of apps, or browse for a program";
+        _add.Margin = new Thickness(10, 0, 0, 0);
+        DockPanel.SetDock(_add, Dock.Right);
+        _header.Children.Add(_add);
         _showAll = TextButton(0xE890, "Show all", () => Apply(() => _host.ShowAllStartTilesOn(_device), place: false));
         _showAll.Margin = new Thickness(10, 0, 0, 0);
         DockPanel.SetDock(_showAll, Dock.Right);
@@ -306,14 +322,12 @@ internal sealed class PinBoard : Border
             view.Picked = ReferenceEquals(tile, _picked);
         }
 
-        // As many places across as the menu has room for, or as the tiles reach, whichever is more.
-        int reach = tiles.Where(tile => tile.Spot != null)
+        // As many places across as the menu has room for, or as the tiles shown reach, whichever is more.
+        int reach = tiles.Where(tile => tile.Spot != null && PinStore.Shows(tile, here))
             .Select(tile => (tile.Spot!.Value.X + TileSpot.Footprint(tile.Size).Across + 1) / 2)
             .DefaultIfEmpty(0).Max();
         int columns = Math.Max(2, Math.Max(_host.Pins.Columns, reach));
         _grid.Width = columns * TileGrid.CellWidth;
-        // Room under the tiles for a large one, two rows high, to be dropped below them.
-        _spareRows = tiles.Any(tile => tile.Size == TileSize.Large) ? 2 : 1;
         _stage.Visibility = tiles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         _empty.Visibility = tiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -377,8 +391,8 @@ internal sealed class PinBoard : Border
             }
             foreach (RadioButton pill in _monitors.Children) pill.IsChecked = Equals(pill.Tag, _device);
         }
-        each &= _device != null;
-        _header.Visibility = each ? Visibility.Visible : Visibility.Collapsed;
+        _each = each &= _device != null;
+        foreach (var part in new UIElement[] { _monitorTrack, _count, _showAll }) part.Visibility = each ? Visibility.Visible : Visibility.Collapsed;
         return each;
     }
 
@@ -518,7 +532,7 @@ internal sealed class PinBoard : Border
         _picked = tile;
         foreach (var view in _views.Values) view.Picked = ReferenceEquals(view.Tile, tile);
         foreach (var (each, chip) in _chipOf) PaintChip(chip, each);
-        LoadFooter(_header.Visibility == Visibility.Visible);
+        LoadFooter(_each);
     }
 
     private void LoadFooter(bool each)
@@ -526,11 +540,7 @@ internal sealed class PinBoard : Border
         var tile = _picked;
         _chosen.Visibility = tile == null ? Visibility.Collapsed : Visibility.Visible;
         _footHint.Visibility = tile == null ? Visibility.Visible : Visibility.Collapsed;
-        _footHint.Text = _host.Pins.Start.Count == 0
-            ? "Pinned apps show here, to arrange."
-            : each
-                ? "Drag a tile to move it, or into the tray to hide it on this monitor. Click one to change its size."
-                : "Drag a tile to move it. Click one to change its size or unpin it.";
+        _footHint.Text = Hint(each);
         if (tile == null) return;
 
         if (tile is PinnedItem pin)
@@ -558,12 +568,21 @@ internal sealed class PinBoard : Border
         _unpin.ToolTip = isFolder ? "Ungroup the apps in this folder" : "Unpin it from Start";
     }
 
+    /// <summary>What the row under the board says while no tile is chosen.</summary>
+    private string Hint(bool each) =>
+        _host.Pins.Start.Count == 0
+            ? "Pinned apps show here, to arrange."
+            : (each
+                  ? "Drag a tile to move it, or into the tray to hide it on this monitor. Click one to change its size."
+                  : "Drag a tile to move it. Click one to change its size or unpin it.")
+              + (_cells.Rows > _cells.Fold ? " The menu scrolls to the rows under the dashed line." : "");
+
     private void SizeChosen(TileSize size)
     {
         if (_picked is not { } tile) return;
         if (tile.Size == size)
         {
-            LoadFooter(_header.Visibility == Visibility.Visible);
+            LoadFooter(_each);
             return;
         }
         Apply(() => _host.Pins.Resize(tile, size));
@@ -577,7 +596,7 @@ internal sealed class PinBoard : Border
 
     private void OpenMenu(IStartTile tile, UIElement target, bool keyboard)
     {
-        bool each = _header.Visibility == Visibility.Visible;
+        bool each = _each;
         var entries = new List<MenuEntry>
         {
             new("Size", null, Children: Sizes
@@ -617,7 +636,7 @@ internal sealed class PinBoard : Border
         _change(() =>
         {
             // Pins from before tiles had spots get them as this board shows them first, so the change lands where it shows.
-            if (place) _host.Pins.PlaceAsShown(_header.Visibility == Visibility.Visible ? _host.StartPinsShownOn(_device) : null);
+            if (place) _host.Pins.PlaceAsShown(_each ? _host.StartPinsShownOn(_device) : null);
             action();
         });
         if (!Motion.On) return;
@@ -852,6 +871,215 @@ internal sealed class PinBoard : Border
             ? TileGrid.ShownSpot(place)
             : null;
 
+    // ------------------------------------------------------------------ pinning another app
+
+    private const double PickerWidth = 320;
+
+    /// <summary>Opens the list of apps to pin, under the button.</summary>
+    private void ShowPicker()
+    {
+        // The click that closes the list lands on the button it hangs from; without this pause it would open again.
+        if (_picker != null || (DateTime.UtcNow - _pickerClosed).TotalMilliseconds < 300) return;
+        var popup = new Popup
+        {
+            PlacementTarget = _add,
+            Placement = PlacementMode.Bottom,
+            // Its right edge under the button's, as the button is at the right of the board.
+            HorizontalOffset = _add.ActualWidth - PickerWidth,
+            VerticalOffset = 4,
+            AllowsTransparency = true,
+            StaysOpen = false,
+            PopupAnimation = PopupAnimation.Fade,
+        };
+        var (panel, search) = NewPicker(() => popup.IsOpen = false);
+        popup.Child = panel;
+        popup.Opened += (_, _) => Keyboard.Focus(search);
+        popup.Closed += (_, _) =>
+        {
+            _pickerClosed = DateTime.UtcNow;
+            if (ReferenceEquals(_picker, popup)) _picker = null;
+        };
+        _picker = popup;
+        popup.IsOpen = true;
+    }
+
+    /// <summary>
+    /// The list of apps to pin: a search box, the apps not pinned yet, and a way to browse for any other program or file.
+    /// A click on an app, or Enter for the one chosen, pins it; <paramref name="close"/> closes the list first.
+    /// </summary>
+    internal (Border Panel, TextBox Search) NewPicker(Action close)
+    {
+        var search = new TextBox { Style = StyleOf("DarkTextBox"), Height = 32 };
+        AutomationProperties.SetName(search, "Search for an app to pin");
+        var placeholder = Note("Search apps");
+        placeholder.IsHitTestVisible = false;
+        placeholder.VerticalAlignment = VerticalAlignment.Center;
+        placeholder.Margin = new Thickness(10, 0, 0, 1);
+        var box = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+        box.Children.Add(search);
+        box.Children.Add(placeholder);
+
+        var list = new ListBox
+        {
+            Height = 300,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            Focusable = false,
+            ItemContainerStyle = (Style)Application.Current.FindResource("PickRow"),
+            ItemTemplate = (DataTemplate)Application.Current.FindResource("AppPickTemplate"),
+        };
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Pixel);
+        AutomationProperties.SetName(list, "Apps to pin to Start");
+        var none = Note("");
+        none.Margin = new Thickness(8, 8, 8, 0);
+        none.VerticalAlignment = VerticalAlignment.Top;
+        var shown = new Grid();
+        shown.Children.Add(list);
+        shown.Children.Add(none);
+
+        var browse = new Button
+        {
+            Style = StyleOf("FlatButton"),
+            Height = 34,
+            Padding = new Thickness(10, 0, 10, 0),
+            HorizontalContentAlignment = HorizontalAlignment.Left,
+            ToolTip = "Pin a program or file that is not in the list of apps",
+        };
+        SetText(browse, 0xE8E5, "Browse for a program…");
+        var foot = new Border
+        {
+            BorderBrush = (Brush)Application.Current.FindResource("MenuBorderBrush"),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Margin = new Thickness(0, 6, 0, 0),
+            Padding = new Thickness(0, 6, 0, 0),
+            Child = browse,
+        };
+
+        void Filter()
+        {
+            string typed = search.Text.Trim();
+            placeholder.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            var apps = AppsToPin(typed);
+            list.ItemsSource = apps;
+            list.SelectedIndex = apps.Count > 0 ? 0 : -1;
+            if (apps.Count > 0) list.ScrollIntoView(apps[0]);
+            none.Text = typed.Length == 0 ? "Every app in the list is pinned already." : $"No app to pin is called “{typed}”.";
+            none.Visibility = apps.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        void Choose(object? app)
+        {
+            if (app is not ShellItem item || AppCatalog.PinPath(item) is not { } path) return;
+            close();
+            PinApp(path);
+        }
+
+        search.TextChanged += (_, _) => Ui.Safe(Filter, "Looking for an app to pin");
+        search.PreviewKeyDown += (_, e) => Ui.Safe(() =>
+        {
+            switch (e.Key)
+            {
+                case Key.Down or Key.Up when list.Items.Count > 0:
+                    list.SelectedIndex = Math.Clamp(list.SelectedIndex + (e.Key == Key.Down ? 1 : -1), 0, list.Items.Count - 1);
+                    list.ScrollIntoView(list.SelectedItem);
+                    break;
+                case Key.Enter:
+                    Choose(list.SelectedItem);
+                    break;
+                case Key.Escape:
+                    close();
+                    break;
+                default:
+                    return;
+            }
+            e.Handled = true;
+        }, "Choosing an app to pin");
+        list.PreviewMouseLeftButtonUp += (_, e) => Ui.Safe(() =>
+        {
+            if (e.OriginalSource is DependencyObject source && ItemsControl.ContainerFromElement(list, source) is ListBoxItem row)
+            {
+                Choose(row.DataContext);
+            }
+        }, "Pinning an app");
+        browse.Click += (_, _) => Ui.Safe(() =>
+        {
+            close();
+            Browse();
+        }, "Browsing for a program to pin");
+        Filter();
+
+        var column = new DockPanel();
+        DockPanel.SetDock(box, Dock.Top);
+        column.Children.Add(box);
+        DockPanel.SetDock(foot, Dock.Bottom);
+        column.Children.Add(foot);
+        column.Children.Add(shown);
+        var panel = new Border
+        {
+            Width = PickerWidth,
+            Background = (Brush)Application.Current.FindResource("MenuBackgroundBrush"),
+            BorderBrush = (Brush)Application.Current.FindResource("MenuBorderBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(8),
+            Child = column,
+        };
+        TextElement.SetForeground(panel, Brushes.White);
+        return (panel, search);
+    }
+
+    /// <summary>
+    /// The apps in the list of apps that are not pinned to Start, in a folder or not, by name; with words typed, the ones
+    /// whose names have them, those that start with them first.
+    /// </summary>
+    internal List<ShellItem> AppsToPin(string typed)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return _host.Apps.Apps
+            .Where(app => AppCatalog.PinPath(app) is { } path && seen.Add(path) && !_host.Pins.IsPinnedToStart(path))
+            .Where(app => typed.Length == 0 || (app.DisplayName ?? "").Contains(typed, StringComparison.CurrentCultureIgnoreCase))
+            .OrderBy(app => typed.Length > 0 && (app.DisplayName ?? "").StartsWith(typed, StringComparison.CurrentCultureIgnoreCase) ? 0 : 1)
+            .ThenBy(app => app.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+            .Cast<ShellItem>()
+            .ToList();
+    }
+
+    /// <summary>Any program or file, chosen in a dialog box, pinned.</summary>
+    private void Browse()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Choose a program to pin to Start",
+            Filter = "Programs and shortcuts|*.exe;*.lnk;*.url;*.appref-ms|All files|*.*",
+            // A shortcut is pinned as it is, not the program it opens.
+            DereferenceLinks = false,
+        };
+        var owner = Window.GetWindow(this);
+        if ((owner == null ? dialog.ShowDialog() : dialog.ShowDialog(owner)) == true) PinApp(dialog.FileName);
+    }
+
+    /// <summary>
+    /// Pins an app to Start, in the first free place after the tiles; while each monitor has its own tiles, it shows on
+    /// the one the board shows. It is chosen on the board, to be moved or sized.
+    /// </summary>
+    internal void PinApp(string path)
+    {
+        PinnedItem? pinned = null;
+        Apply(() =>
+        {
+            pinned = _host.Pins.PinToStart(path, null, -1);
+            if (_each) _host.ShowNewStartPinOn(_device, pinned);
+        });
+        if (pinned == null)
+        {
+            Log.Warn($"Could not pin {path} to Start from the settings page");
+            return;
+        }
+        Pick(pinned);
+        if (_views.TryGetValue(pinned, out var view)) view.Focus();
+    }
+
     // ------------------------------------------------------------------ the keyboard
 
     private void TileKey(KeyEventArgs e)
@@ -923,13 +1151,17 @@ internal sealed class PinBoard : Border
     }
 
     /// <summary>
-    /// The empty places drawn under the tiles: as many across as the menu has room for, and a row more than they take,
-    /// two while a large tile is pinned.
+    /// The empty places drawn under the tiles: as many across and down as the menu shows without scrolling, so the board
+    /// keeps its size while tiles are moved and made bigger. Only tiles that go past the menu's last row, where it
+    /// scrolls, make it longer, with a row to spare under them.
     /// </summary>
     private void ShowCells()
     {
         int columns = double.IsNaN(_grid.Width) ? 2 : (int)Math.Round(_grid.Width / TileGrid.CellWidth);
-        _cells.Show(columns, _grid.UsedRows + _spareRows);
+        int fold = Math.Max(1, _host.Pins.Rows);
+        bool scrolled = _cells.Rows > _cells.Fold;
+        _cells.Show(columns, Math.Max(fold, _grid.UsedRows + 1), fold);
+        if (scrolled != _cells.Rows > _cells.Fold) _footHint.Text = Hint(_each);
     }
 
     private static string TipOf(IStartTile tile) =>
@@ -1030,7 +1262,15 @@ internal sealed class PinBoard : Border
 
     internal string? Device => _device;
 
-    internal bool ShowsMonitors => _header.Visibility == Visibility.Visible;
+    internal bool ShowsMonitors => _each;
+
+    /// <summary>How many rows of places the board shows, and how many of them the menu shows without scrolling.</summary>
+    internal (int Rows, int Fold) RowsShown => (_cells.Rows, _cells.Fold);
+
+    /// <summary>The list of apps to pin, while it is open.</summary>
+    internal Popup? Picker => _picker;
+
+    internal void OpenPicker() => _add.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
     internal int ColumnsShown => _cells.Columns;
 
@@ -1198,17 +1438,29 @@ internal sealed class PinBoard : Border
         }
     }
 
-    /// <summary>The empty places on the board, drawn faintly under the tiles.</summary>
+    /// <summary>
+    /// The empty places on the board, drawn faintly under the tiles. Rows past the ones the menu shows without scrolling
+    /// are fainter still, under a dashed line.
+    /// </summary>
     private sealed class Cells : FrameworkElement
     {
+        private static readonly Brush ScrolledFill = Ui.Brush(Color.FromArgb(0x05, 0xFF, 0xFF, 0xFF));
+        private static readonly Pen FoldLine = Frozen(new Pen(Ui.Brush(Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF)), 2)
+        {
+            DashStyle = new DashStyle(new double[] { 3, 3 }, 0),
+        });
+
         public int Columns { get; private set; }
 
         public int Rows { get; private set; }
 
-        public void Show(int columns, int rows)
+        /// <summary>How many rows the menu shows without scrolling.</summary>
+        public int Fold { get; private set; }
+
+        public void Show(int columns, int rows, int fold)
         {
-            if (columns == Columns && rows == Rows) return;
-            (Columns, Rows) = (columns, rows);
+            if (columns == Columns && rows == Rows && fold == Fold) return;
+            (Columns, Rows, Fold) = (columns, rows, fold);
             Width = columns * TileGrid.CellWidth;
             Height = rows * TileGrid.CellHeight;
             InvalidateVisual();
@@ -1221,11 +1473,22 @@ internal sealed class PinBoard : Border
             {
                 for (int column = 0; column < Columns; column++)
                 {
-                    drawing.DrawRoundedRectangle(CellFill, null, new Rect(
+                    drawing.DrawRoundedRectangle(row < Fold ? CellFill : ScrolledFill, null, new Rect(
                         (column * TileGrid.CellWidth) + inset, (row * TileGrid.CellHeight) + inset,
                         TileGrid.CellWidth - (2 * inset), TileGrid.CellHeight - (2 * inset)), 8, 8);
                 }
             }
+            if (Fold < Rows)
+            {
+                double y = Fold * TileGrid.CellHeight;
+                drawing.DrawLine(FoldLine, new Point(inset, y), new Point((Columns * TileGrid.CellWidth) - inset, y));
+            }
+        }
+
+        private static Pen Frozen(Pen pen)
+        {
+            pen.Freeze();
+            return pen;
         }
     }
 }

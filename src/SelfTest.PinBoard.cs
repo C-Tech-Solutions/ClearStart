@@ -3,20 +3,21 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using ManagedShell.AppBar;
 
 namespace ClearStart;
 
 // The settings page's board of pinned tiles, on a page of its own off the screen. Done in memory with apps from the
 // list, through the calls the mouse makes, on the PC's own monitors; the monitors' entries, the switch and the menu's
-// width are put back after, and the caller puts back the pins. Nothing is saved.
+// width and rows are put back after, and the caller puts back the pins. Nothing is saved.
 internal static partial class SelfTest
 {
     /// <summary>
     /// A click choosing a tile, tiles dragged to new places and the others making way, a drag called off or let go off
     /// the board, a tile's size changed, and with the switch on, tiles dragged into the tray to hide them on a monitor
     /// and out of it to show them there again, the button for it, "Show all", another monitor, a tile unpinned and a
-    /// folder ungrouped.
+    /// folder ungrouped; the board as tall as the menu, and another app pinned from the list of apps.
     /// </summary>
     private static async Task<object> CheckPinBoardAsync(ShellHost host, string directory, List<string> errors)
     {
@@ -34,6 +35,7 @@ internal static partial class SelfTest
         bool switchBefore = settings.PinsPerMonitor;
         var monitorsBefore = taskbar.Monitors;
         int columnsBefore = pins.Columns;
+        int rowsBefore = pins.Rows;
         var steps = new List<string>();
         try
         {
@@ -44,6 +46,7 @@ internal static partial class SelfTest
             settings.TileSizes = null;
             settings.TilePlaces = null;
             pins.Columns = 4;
+            pins.Rows = 5;
             pins.ReloadStart();
 
             // The tiles as numbers, each the app's place in the list above; a folder as [its apps].
@@ -116,6 +119,30 @@ internal static partial class SelfTest
                 if (board.ShowsMonitors || board.InTray.Count > 0) errors.Add("Pin board: with the switch off, it should show no monitors and no tray");
                 if (board.ColumnsShown != 4) errors.Add($"Pin board: it shows {board.ColumnsShown} places across, not the menu's 4");
                 pageStage.Save(Path.Combine(directory, "settings-pin-board.png"));
+
+                // As many rows as the menu shows at its tallest, however few the tiles use, and a button to pin another app.
+                if (board.RowsShown != (5, 5)) errors.Add($"Pin board: it shows {board.RowsShown.Rows} rows, the menu's last at {board.RowsShown.Fold}, not 5 and 5");
+                if (!Inside<Button>(board).Any(button => AutomationProperties.GetName(button) == "Pin an app")) errors.Add("Pin board: there is no \"Pin an app\" button");
+
+                // A menu with room for only a row: the board shows the rows past it under a dashed line, with a row to
+                // spare, and the note under the board says the menu scrolls to them.
+                pins.Rows = 1;
+                page.LoadValues();
+                await Task.Delay(200);
+                if (board.RowsShown != (2, 1)) errors.Add($"Pin board: with the menu's room for a row, it shows {board.RowsShown.Rows} rows, the menu's last at {board.RowsShown.Fold}, not 2 and 1");
+                if (!Inside<TextBlock>(board).Any(text => text.IsVisible && text.Text.Contains("dashed line")))
+                {
+                    errors.Add("Pin board: past the menu's last row, the note under the board does not say the menu scrolls");
+                }
+                pageStage.Save(Path.Combine(directory, "settings-pin-board-fold.png"));
+                pins.Rows = 5;
+                page.LoadValues();
+                await Task.Delay(200);
+                if (board.RowsShown != (5, 5)) errors.Add($"Pin board: back to the menu's room for 5 rows, it shows {board.RowsShown.Rows}, the menu's last at {board.RowsShown.Fold}");
+                if (Inside<TextBlock>(board).Any(text => text.IsVisible && text.Text.Contains("dashed line")))
+                {
+                    errors.Add("Pin board: with every row in the menu's room, the note under the board still says the menu scrolls");
+                }
 
                 // A click, a press let go where it was, chooses a tile; its size and what can be done with it show under
                 // the board.
@@ -320,6 +347,52 @@ internal static partial class SelfTest
                     errors.Add($"Pin board: 1, wide, dragged back between 0 and 2 left them at {Pin(0).Spot}, {Pin(1).Spot}, {Pin(2).Spot}");
                 }
                 Expect("1, wide, dragged back between 0 and 2", "0 1 2");
+
+                // Another app pinned from the list "Pin an app" opens, made here on a page of its own rather than opened
+                // over the screen: it has the apps not pinned yet, found by name, and Enter pins the first one, in the
+                // first free place, shown on this monitor and chosen; Escape closes it.
+                bool Same(string? path, string other) => string.Equals(path, other, StringComparison.OrdinalIgnoreCase);
+                var notPinned = board.AppsToPin("").Select(app => AppCatalog.PinPath(app)).ToList();
+                if (notPinned.Any(path => paths.Take(3).Any(pinned => Same(path, pinned))) || !notPinned.Any(path => Same(path, paths[3])))
+                {
+                    errors.Add("Pin board: the list of apps to pin should leave out the apps pinned and have the others");
+                }
+                string named = host.Apps.Apps.First(app => Same(AppCatalog.PinPath(app), paths[3])).DisplayName ?? "";
+                var picked = board.AppsToPin(named).FirstOrDefault();
+                string? pickedPath = picked == null ? null : AppCatalog.PinPath(picked);
+                if (pickedPath == null) errors.Add($"Pin board: the list of apps to pin finds nothing called \"{named}\"");
+                bool closed = false;
+                var (picker, search) = board.NewPicker(() => closed = true);
+                var pickerStage = new Stage(picker, 340, 430);
+                try
+                {
+                    await Task.Delay(300);
+                    pickerStage.Save(Path.Combine(directory, "settings-pin-board-add.png"));
+                    void PressKey(Key key) => search.RaiseEvent(
+                        new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(search)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                    search.Text = named;
+                    PressKey(Key.Enter);
+                    await Task.Delay(350);
+                    var added = pins.FindStart(pickedPath);
+                    if (!closed) errors.Add("Pin board: Enter in the list of apps to pin did not close it");
+                    if (added == null) errors.Add($"Pin board: Enter in the list of apps to pin did not pin \"{named}\"");
+                    else
+                    {
+                        if (!ReferenceEquals(board.Picked, added)) errors.Add("Pin board: an app pinned from the list should be the tile chosen");
+                        if (host.StartPinsShownOn(main) is { } shown && !shown.Contains(added.Path)) errors.Add("Pin board: an app pinned from the list is not shown on the monitor the board shows");
+                        if (board.SpotShown(added) != new TileSpot(0, 2)) errors.Add($"Pin board: an app pinned from the list is shown at {board.SpotShown(added)}, not in the first free place, 0,2");
+                        if (board.AppsToPin("").Any(app => Same(AppCatalog.PinPath(app), added.Path))) errors.Add("Pin board: an app pinned from the list is still in it");
+                        Expect("an app pinned from the list", $"0 1 2 {Name(added)}");
+                    }
+                    closed = false;
+                    PressKey(Key.Escape);
+                    if (!closed) errors.Add("Pin board: Escape in the list of apps to pin did not close it");
+                    if (board.Picker != null) errors.Add("Pin board: the list of apps to pin opened over the screen");
+                }
+                finally
+                {
+                    pickerStage.Close();
+                }
             }
             finally
             {
@@ -332,6 +405,7 @@ internal static partial class SelfTest
             settings.PinsPerMonitor = switchBefore;
             taskbar.Monitors = monitorsBefore;
             pins.Columns = columnsBefore;
+            pins.Rows = rowsBefore;
         }
     }
 }

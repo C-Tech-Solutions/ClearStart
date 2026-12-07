@@ -189,11 +189,16 @@ as each one says:
 - **A board to arrange the pinned tiles in Settings:** under **Settings → Start menu → Arrange the
   pinned apps**, the tiles can be dragged to new places, sized, unpinned and, with the pinned apps
   chosen for each monitor, dragged into a tray to hide them on one monitor. It replaced the line of
-  chips for each monitor. The self-test drives it through the calls the mouse makes, on a settings
-  page off the screen: a click choosing a tile, tiles dragged to new places and the others making
-  way, a drag called off and one let go off the board, a size changed, tiles and a folder dragged
-  into the tray and back out on the PC's own monitors, another monitor, **Show all**, a tile
-  unpinned and a folder ungrouped. It has not been tried by hand yet.
+  chips for each monitor. It shows as many rows as the menu does without scrolling, and **Pin an
+  app** above it pins an app from the list of apps, or any program found by browsing. The
+  self-test drives it through the calls the mouse makes, on a settings page off the screen: a click
+  choosing a tile, tiles dragged to new places and the others making way, a drag called off and one
+  let go off the board, a size changed, tiles and a folder dragged into the tray and back out on the
+  PC's own monitors, another monitor, **Show all**, a tile unpinned and a folder ungrouped, the rows
+  for a menu with room for five and for one, and an app found by name in the list of apps to pin
+  and pinned with Enter. A test build was tried by hand before the rows and **Pin an app**: the
+  board then showed a row fewer than the menu until a tile was made large, and had no way to pin
+  another app. Those two changes have not been tried by hand yet.
 - **Files and folders in the start menu's search:** from the second letter the search asks Windows'
   search index for files and folders by name, and shows up to eight below the apps and settings,
   each with **Pin to Start** on its right-click menu. It is on unless switched off in Settings →

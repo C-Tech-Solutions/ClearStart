@@ -391,7 +391,7 @@ internal static partial class SelfTest
 
             await Try("settings-appearance.png", () => Page("settings-appearance.png", SettingsPage.Appearance, 900));
             await Try("settings-taskbar.png", () => Page("settings-taskbar.png", SettingsPage.Taskbar, 950));
-            // Eight apps pinned, so the board of them on the page takes three rows and the whole page fits one picture.
+            // Eight apps pinned, on the board of them as many rows as the menu shows; the whole page fits one picture.
             // Made in memory only, and the pins put back after.
             await Try("settings-start-menu.png", async () =>
             {
@@ -439,6 +439,26 @@ internal static partial class SelfTest
                     stage.Close();
                     PinBoard.StandInMonitors = null;
                     (start.PinsPerMonitor, taskbar.Monitors) = before;
+                }
+            });
+            // The list "Pin an app" opens over the board, made on a page of its own: the stand-in apps not pinned yet.
+            await Try("settings-pin-an-app.png", async () =>
+            {
+                var page = new SettingsView(host, SettingsPage.StartMenu) { Width = 880, Height = 700 };
+                var pageStage = new Stage(page, 880, 700);
+                Stage? stage = null;
+                try
+                {
+                    await Task.Delay(500);
+                    var (panel, _) = Inside<PinBoard>(page).First().NewPicker(() => { });
+                    stage = new Stage(panel, 360, 440);
+                    await Task.Delay(1500);
+                    stage.Save(File("settings-pin-an-app.png"));
+                }
+                finally
+                {
+                    stage?.Close();
+                    pageStage.Close();
                 }
             });
             await Try("settings-weather.png", async () =>
