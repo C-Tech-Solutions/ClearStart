@@ -53,6 +53,7 @@ internal sealed class AppCatalog : IDisposable
         try
         {
             _folder = new ShellFolder("shell:AppsFolder", IntPtr.Zero, true, true);
+            MakeElsewhere(_folder);
 
             // The folder only starts reading its contents when the list is first asked for, and an
             // icon only starts loading when it is first asked for. Ask for both now, so the start
@@ -81,6 +82,40 @@ internal sealed class AppCatalog : IDisposable
             Ui.Safe(StartWatching, "Watching for apps installed or removed");
         };
         _watchSoon.Start();
+    }
+
+    /// <summary>
+    /// Has Windows make its object for the folder on another thread, before the list is first asked for.
+    /// The library makes that object on the thread that asks for the list, and then reads the folder from a thread
+    /// of its own. Windows runs every call on such an object on the thread it was made on, so with the object made
+    /// here the read of the whole folder ran on this thread after all, and the bars stood still for it: over half
+    /// a second, moments after they came up. Made on a thread that does not tie it down, the read stays where the
+    /// library starts it. If the object cannot be made there, the library makes it here as before.
+    /// </summary>
+    private static void MakeElsewhere(ShellFolder folder)
+    {
+        // Asked for here, so that the other thread needs nothing from this one.
+        _ = folder.AbsolutePidl;
+        // A thread and not a task: a task that is waited for may be run by the waiting thread itself.
+        var maker = new Thread(() =>
+        {
+            try
+            {
+                _ = folder.ShellFolderInterface;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"Could not make the apps folder away from the bars' thread: {ex.Message}");
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "ClearStart app folder",
+        };
+        maker.SetApartmentState(ApartmentState.MTA);
+        maker.Start();
+        // A few milliseconds, and the same work this thread did itself before.
+        maker.Join();
     }
 
     private void StartWatching()

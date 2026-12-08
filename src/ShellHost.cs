@@ -81,6 +81,10 @@ internal sealed class ShellHost : IDisposable
     // Tells Windows where the windows' buttons are on the bars, so that they minimize towards them.
     private MinimizeTarget? _minimizeTarget;
     private SettingsWindow? _settingsWindow;
+    // Writes it in the log when this thread kept the bars from answering (see UiWatch).
+    private UiWatch? _uiWatch;
+    // Spares this thread WPF's reports about parts that are merely new (see PeerPrimer).
+    private readonly PeerPrimer _peerPrimer;
     // A change from the settings window that needs the bars reopened, once the changes stop coming.
     private bool _rebuildPending;
     private WinKeyHook? _winKey;
@@ -104,6 +108,8 @@ internal sealed class ShellHost : IDisposable
         Updates = new UpdateService(mode);
 
         AttachShellLog(logDirectory ?? Log.DefaultDirectory);
+        // Before the first window: it has to see each part before WPF's walk does.
+        _peerPrimer = new PeerPrimer();
 
         var config = ShellManager.DefaultShellConfig;
         config.EnableTasksService = true;
@@ -323,10 +329,15 @@ internal sealed class ShellHost : IDisposable
         timer.Start();
     }
 
+    // A click answered this much later is one somebody notices.
+    private static readonly TimeSpan WorthALine = TimeSpan.FromMilliseconds(300);
+
     /// <summary>Everything the bars do not need in order to appear, started once they are on screen.</summary>
     private void StartDeferredServices()
     {
         if (_disposed) return;
+        // From here on: starting has waits of its own, which the lines above this one in the log time already.
+        if (Mode != HostMode.SelfTest) _uiWatch = new UiWatch(_dispatcher, WorthALine);
         // Connection discovery can be slow at sign-in. The views follow Network.Changed when it finishes.
         Network.Start();
         if (Mode == HostMode.Live)
@@ -1715,12 +1726,16 @@ internal sealed class ShellHost : IDisposable
             HidePreview();
             if (_settingsWindow == null)
             {
+                long asked = System.Diagnostics.Stopwatch.GetTimestamp();
                 var window = new SettingsWindow(this);
                 window.Closed += (_, _) =>
                 {
                     if (ReferenceEquals(_settingsWindow, window)) _settingsWindow = null;
                     FlushEdits();
                 };
+                // Once, when it has first been drawn: how long somebody waited for it.
+                window.ContentRendered += (_, _) => Log.Info(
+                    $"Settings window open {System.Diagnostics.Stopwatch.GetElapsedTime(asked).TotalMilliseconds:0} ms after it was asked for");
                 _settingsWindow = window;
             }
             _settingsWindow.Open(page);
@@ -1998,6 +2013,8 @@ internal sealed class ShellHost : IDisposable
             _explorerTimer.Stop();
             _trayTimer.Stop();
             _menuAfterSettings?.Stop();
+            _uiWatch?.Dispose();
+            _peerPrimer.Dispose();
             StopWatchingExplorer();
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             Settings.Changed -= OnSettingsChanged;

@@ -65,8 +65,9 @@ internal sealed partial class SettingsView : UserControl
     private readonly ShellHost _host;
     // Each control adds one of these; together they bring every control in line with the settings.
     private readonly List<Action> _loaders = new();
+    // The pages made so far (see Frame).
     private readonly Dictionary<SettingsPage, Panel> _pages = new();
-    // Each page inside the frame that keeps it to a readable width.
+    // Each of them inside the frame that keeps it to a readable width.
     private readonly Dictionary<SettingsPage, FrameworkElement> _frames = new();
     private readonly Dictionary<SettingsPage, RadioButton> _nav = new();
     private readonly ScrollViewer _pageHost;
@@ -94,20 +95,6 @@ internal sealed partial class SettingsView : UserControl
         Background = Ui.Brush(PageColor);
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
-
-        _pages[SettingsPage.Appearance] = AppearancePage();
-        _pages[SettingsPage.Taskbar] = TaskbarPage();
-        _pages[SettingsPage.StartMenu] = StartMenuPage();
-        _pages[SettingsPage.Weather] = WeatherPage();
-        _pages[SettingsPage.About] = AboutPage();
-        foreach (var (key, content) in _pages)
-        {
-            // One column that stops growing at the page width; what is left over stays empty on the right.
-            var frame = new Grid();
-            frame.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = PageWidth + (2 * PageMargin) });
-            frame.Children.Add(content);
-            _frames[key] = frame;
-        }
 
         // Down the left: the icon and name, the pages, and the version at the foot.
         var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 18, 0, 18) };
@@ -159,16 +146,45 @@ internal sealed partial class SettingsView : UserControl
         Content = root;
 
         Show(page);
-        LoadValues();
     }
+
+    /// <summary>How many of the pages have been made so far.</summary>
+    internal int PagesMade => _pages.Count;
 
     /// <summary>Turns to a page.</summary>
     public void Show(SettingsPage page)
     {
-        if (!_frames.TryGetValue(page, out var content)) return;
-        _pageHost.Content = content;
+        if (!_nav.TryGetValue(page, out var item)) return;
+        bool made = !_frames.ContainsKey(page);
+        _pageHost.Content = Frame(page);
         _pageHost.ScrollToTop();
-        _nav[page].IsChecked = true;
+        item.IsChecked = true;
+        // Its controls are new: bring them in line with the settings.
+        if (made) LoadValues();
+    }
+
+    /// <summary>
+    /// A page inside the frame that keeps it to a readable width. A page is made the first time it is turned to:
+    /// the window opens on one of them, and making all five first was a good part of the wait for it.
+    /// </summary>
+    private FrameworkElement Frame(SettingsPage page)
+    {
+        if (_frames.TryGetValue(page, out var known)) return known;
+        Panel content = page switch
+        {
+            SettingsPage.Taskbar => TaskbarPage(),
+            SettingsPage.StartMenu => StartMenuPage(),
+            SettingsPage.Weather => WeatherPage(),
+            SettingsPage.About => AboutPage(),
+            _ => AppearancePage(),
+        };
+        _pages[page] = content;
+        // One column that stops growing at the page width; what is left over stays empty on the right.
+        var frame = new Grid();
+        frame.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = PageWidth + (2 * PageMargin) });
+        frame.Children.Add(content);
+        _frames[page] = frame;
+        return frame;
     }
 
     /// <summary>For the self-test: the page scrolled this far down, to draw the part that is out of sight.</summary>
@@ -963,8 +979,10 @@ internal sealed partial class SettingsView : UserControl
             Taskbar.StartButtonPictureX = x;
             Taskbar.StartButtonPictureY = y;
         }, SettingsChange.Look);
-        _loaders.Add(() => framer.Show(StartGlyph.Picture(Taskbar.StartButtonPicture), Taskbar.PictureShapeInUse,
-            Taskbar.StartButtonPictureZoom, Taskbar.StartButtonPictureX, Taskbar.StartButtonPictureY));
+        // Read only while it is the Start button's face: nothing shows it otherwise, and a large photo takes a moment.
+        _loaders.Add(() => framer.Show(
+            Taskbar.StartButtonStyle == StartButtonStyle.Picture ? StartGlyph.Picture(Taskbar.StartButtonPicture) : null,
+            Taskbar.PictureShapeInUse, Taskbar.StartButtonPictureZoom, Taskbar.StartButtonPictureX, Taskbar.StartButtonPictureY));
         var fitRow = Row("Fit", "Drag the picture to choose the part of it that shows", framer);
         page.Children.Add(fitRow);
 

@@ -137,6 +137,47 @@ The guard runs until ClearStart closes. Its last line, `Stopped keeping the Wind
 says how many times Explorer showed its taskbar again during the run. Shutting down logs each step
 that takes 300 ms or more.
 
+Once the bars are up, the log also says when they were slow to answer.
+`The bars did not answer for <n> ms` is written when the thread that draws the bars and the menus
+kept anything waiting for 300 ms or more ([`src/UiWatch.cs`](../src/UiWatch.cs)): a thread of its
+own asks that thread for an answer four times a second and times the wait. A wait that began
+between two askings is written up to a quarter of a second short, so one under 550 ms can be missed.
+The line names the last
+click, key press or turn of the wheel in one of ClearStart's own windows shortly before, as the
+kind of control and the part of ClearStart it is in; never which key, or what a control said.
+`The bars were <n> ms late for: <what>` is written when a click or a turn of the wheel was taken
+300 ms or more after Windows had it: a thread with a long run of small jobs can answer the first
+question in good time and still leave a click waiting. Key presses are not timed this way: WPF
+gives a key press the time of an earlier message. A run writes 200 of these lines at most.
+`Settings window open <n> ms after it was asked for` times each new settings window up to its first
+drawing.
+
+A settings window makes each page when it is first turned to, and the Start button's picture is
+read only while it is the button's face, at no more than 512 pixels on its longer side.
+
+While any program on the PC listens for UI Automation events, WPF ends each layout pass by telling
+it what changed, and it counts a part it has not met before as changed in every way: about four
+reports a part, each a call out of the process. That was most of a second of the UI thread for a
+new settings window, and as long for a settings page turned to for the first time.
+[`src/PeerPrimer.cs`](../src/PeerPrimer.cs) spares it those reports: just before WPF looks, a new
+window's parts are listed and a part added later is given its automation peer, and the part's name
+and state are put where WPF keeps what it last reported. WPF still reports a part added later as
+added, and every later change; what a screen reader can ask for is the same. The log says
+`A program is listening for screen-reader events` the first time this is needed in a run. It uses
+four private fields of WPF's `AutomationPeer`; the self-test fails if they are gone, and then
+nothing is done and WPF reports as before.
+
+The app list is read on a thread of the library's own, but Windows runs each call on its object for
+the apps folder on the thread that object was made on. The library makes it on the thread that asks
+for the list, which is the UI thread, so the read of the whole folder ran there after all: over half
+a second, moments after the bars came up. `AppCatalog.Load` has the object made on another thread
+first.
+
+Windows takes about half a second to answer when it is asked for one of its settings pages
+(`ms-settings:`). That wait is left on the UI thread: measured, the bars go on drawing and take
+clicks and turns of the wheel within 50 ms all the while, and the page comes to the front no sooner
+when it is asked for from another thread.
+
 The installer and optional native startup builds are published ReadyToRun, compiled ahead of
 time, so less code needs compiling while they start. A `dotnet build` is not. Network discovery
 runs off the UI thread after the bars render; the network glyph updates when the result arrives.

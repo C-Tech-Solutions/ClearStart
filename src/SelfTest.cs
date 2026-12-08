@@ -573,6 +573,18 @@ internal static partial class SelfTest
                 errors.Add("Settings window: " + ex);
             }
 
+            // What keeps the bars answering: large pictures read small, settings pages made when they are turned to,
+            // and a wait on this thread, or a click taken late, written down. All on the self-test's own pictures
+            // and views; nothing is opened, and the wait is one it makes itself.
+            try
+            {
+                report["speed"] = await CheckSpeedAsync(host, directory, errors);
+            }
+            catch (Exception ex)
+            {
+                errors.Add("Speed: " + ex);
+            }
+
             // Taskbar, drawn along each edge and at several sizes
             try
             {
