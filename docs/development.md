@@ -142,15 +142,21 @@ Once the bars are up, the log also says when they were slow to answer.
 kept anything waiting for 300 ms or more ([`src/UiWatch.cs`](../src/UiWatch.cs)): a thread of its
 own asks that thread for an answer four times a second and times the wait. The line names the last
 click, key press or turn of the wheel in one of ClearStart's own windows shortly before, as the
-kind of control and the part of ClearStart it is in; never which key, or what a control said. A run
-writes 200 of these lines at most. `Settings window open <n> ms after it was asked for` times each
-new settings window up to its first drawing.
+kind of control and the part of ClearStart it is in; never which key, or what a control said.
+`The bars were <n> ms late for: <what>` is written when a click, a key press or a turn of the wheel
+was taken 300 ms or more after Windows had it: a thread with a long run of small jobs can answer
+the first question in good time and still leave a click waiting. A run writes 200 of these lines at
+most.
+`Settings window open <n> ms after it was asked for` times each new settings window up to its first
+drawing.
 
 A settings window makes each page when it is first turned to, and the Start button's picture is
-read only while it is the button's face, at no more than 512 pixels on its longer side. Windows
-takes half a second or more to answer when it is asked for one of its settings pages
-(`ms-settings:`), so those, and whatever else is opened without a use for the answer, are asked
-for on a thread of their own (`Launcher.Start`).
+read only while it is the button's face, at no more than 512 pixels on its longer side.
+
+Windows takes about half a second to answer when it is asked for one of its settings pages
+(`ms-settings:`). That wait is left on the UI thread: measured, the bars go on drawing and take
+clicks and turns of the wheel within 50 ms all the while, and the page comes to the front no sooner
+when it is asked for from another thread.
 
 The installer and optional native startup builds are published ReadyToRun, compiled ahead of
 time, so less code needs compiling while they start. A `dotnet build` is not. Network discovery

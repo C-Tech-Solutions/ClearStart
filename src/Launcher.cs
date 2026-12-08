@@ -13,7 +13,6 @@ internal static class Launcher
     private const uint SEE_MASK_FLAG_NO_UI = 0x00000400;
     private const uint SEE_MASK_HMONITOR = 0x00200000;
     private const int ERROR_CANCELLED = 1223;
-    private const string RunDialog = "clearstart:run";
 
     /// <summary>
     /// Opens a shell item the way double-clicking it would. Works for anything the shell knows,
@@ -67,7 +66,7 @@ internal static class Launcher
     {
         try
         {
-            if (target.Equals(RunDialog, StringComparison.OrdinalIgnoreCase))
+            if (target.Equals("clearstart:run", StringComparison.OrdinalIgnoreCase))
             {
                 ShellHelper.ShowRunDialog("Run",
                     "Type the name of a program, folder, document, or Internet resource, and Windows will open it for you.");
@@ -98,29 +97,6 @@ internal static class Launcher
             Log.Error($"Could not start '{target}'", ex);
             return false;
         }
-    }
-
-    /// <summary>
-    /// Opens it as <see cref="Run"/> does, for a caller that has no use for the answer, without making it wait.
-    /// Windows takes half a second or more to answer for one of its settings pages (ms-settings:), and the bars
-    /// and menus stood still for as long. The Run dialog is still asked for on the caller's thread.
-    /// </summary>
-    public static void Start(string target, string? arguments = null, bool elevated = false)
-    {
-        if (target.Equals(RunDialog, StringComparison.OrdinalIgnoreCase)) Run(target);
-        else OnOwnThread(() => Run(target, arguments, elevated));
-    }
-
-    /// <summary>
-    /// Starts it on a thread of its own: a single-threaded one, which the shell wants of whoever asks it to open
-    /// something.
-    /// </summary>
-    internal static Thread OnOwnThread(Action open)
-    {
-        var thread = new Thread(() => open()) { IsBackground = true, Name = "ClearStart open" };
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        return thread;
     }
 
     private static readonly char[] CommandSigns = ['\\', '/', ':'];

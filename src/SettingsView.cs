@@ -763,7 +763,7 @@ internal sealed partial class SettingsView : UserControl
             "Everything here is kept in one file. A change saved to it by hand takes effect at once.",
             Button("Open", () => Launcher.EditInNotepad(Settings.FilePath))));
         page.Children.Add(Row("Log folder", "What ClearStart did, and anything that went wrong",
-            Button("Open", () => Launcher.Start(Log.DefaultDirectory))));
+            Button("Open", () => Launcher.Run(Log.DefaultDirectory))));
 
         page.Children.Add(Group("About"));
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };

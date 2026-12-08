@@ -574,8 +574,8 @@ internal static partial class SelfTest
             }
 
             // What keeps the bars answering: large pictures read small, settings pages made when they are turned to,
-            // things opened without waiting for Windows, and a wait on this thread written down. All on the
-            // self-test's own pictures and views; nothing is opened, and the wait is one it makes itself.
+            // and a wait on this thread, or a click taken late, written down. All on the self-test's own pictures
+            // and views; nothing is opened, and the wait is one it makes itself.
             try
             {
                 report["speed"] = await CheckSpeedAsync(host, directory, errors);

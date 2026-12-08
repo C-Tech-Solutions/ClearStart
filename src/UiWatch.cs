@@ -13,6 +13,10 @@ namespace ClearStart;
 ///
 /// A thread of its own asks the UI thread for an answer a few times a second and times the wait. The asking costs
 /// next to nothing, and nothing is written while the answers come quickly.
+///
+/// A thread with a long run of small jobs can answer that question in good time and still leave a click waiting.
+/// So each click, key press and turn of the wheel is also timed from when Windows had it to when this thread took
+/// it.
 /// </summary>
 internal sealed class UiWatch : IDisposable
 {
@@ -24,6 +28,9 @@ internal sealed class UiWatch : IDisposable
 
     // A log that fills with these has stopped being useful: enough to see a pattern, then no more for this run.
     private const int MostReports = 200;
+
+    // A click cannot have waited longer than this to be taken: a time further off is a clock that cannot be compared.
+    private static readonly TimeSpan LongestLate = TimeSpan.FromMinutes(1);
 
     private readonly Dispatcher _dispatcher;
     private readonly TimeSpan _worth;
@@ -68,17 +75,22 @@ internal sealed class UiWatch : IDisposable
             var answered = Now();
             var waited = answered - asked;
             if (waited < _worth || _stop.IsSet) continue;
-            int count = Interlocked.Increment(ref _reports);
-            if (count > MostReports) continue;
 
             string line = $"The bars did not answer for {waited.TotalMilliseconds:0} ms";
             if (_last is { } input && answered - input.At is var ago && ago <= waited + JustBefore)
             {
                 line += $"; {input.What}, {ago.TotalSeconds:0.0} s before they answered again";
             }
-            if (count == MostReports) line += " (no more of these are written down in this run)";
-            _report(line);
+            Write(line);
         }
+    }
+
+    /// <summary>Writes a line down, unless this run has had its share of them.</summary>
+    private void Write(string line)
+    {
+        int count = Interlocked.Increment(ref _reports);
+        if (count > MostReports) return;
+        _report(count == MostReports ? line + " (no more of these are written down in this run)" : line);
     }
 
     /// <summary>Remembers the last click, key press or turn of the wheel, and what it was on.</summary>
@@ -106,11 +118,21 @@ internal sealed class UiWatch : IDisposable
         if (what == null) return;
 
         // This early the event has not been given its source yet: it goes to what the mouse or the keyboard is on.
-        Saw(what, input.Source ?? input.Device?.Target);
+        object? target = input.Source ?? input.Device?.Target;
+        Saw(what, target);
+        // Its time is when Windows had it, on the clock that counts milliseconds since Windows started.
+        Late(what, target, unchecked(Environment.TickCount - input.Timestamp));
     }
 
     /// <summary>Something was done to one of ClearStart's windows just now.</summary>
     internal void Saw(string what, object? target) => _last = new Input(Now(), what + Where(target));
+
+    /// <summary>Something done to one of ClearStart's windows was taken this many milliseconds after it was done.</summary>
+    internal void Late(string what, object? target, int milliseconds)
+    {
+        if (milliseconds < _worth.TotalMilliseconds || milliseconds > LongestLate.TotalMilliseconds || _stop.IsSet) return;
+        Write($"The bars were {milliseconds} ms late for: {what}{Where(target)}");
+    }
 
     /// <summary>The kind of thing something is, and which of ClearStart's own parts or windows it is in. No names.</summary>
     private static string Where(object? target)

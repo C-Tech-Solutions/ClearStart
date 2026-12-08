@@ -11,9 +11,9 @@ internal static partial class SelfTest
 {
     /// <summary>
     /// What keeps the bars answering. A large picture comes back small and still the right way round; a settings page
-    /// made when it is turned to looks the same as one the window opened on; the settings window is got ready ahead of
-    /// time a step at a time; and a wait on this thread is written down with what was clicked before it. The pictures
-    /// are the self-test's own, in its folder, and the wait is one it makes itself.
+    /// made when it is turned to looks the same as one the window opened on; and a wait on this thread is written down
+    /// with what was clicked before it, as is a click taken late. The pictures are the self-test's own, in its folder,
+    /// and the wait is one it makes itself.
     /// </summary>
     private static async Task<object> CheckSpeedAsync(ShellHost host, string directory, List<string> errors)
     {
@@ -105,30 +105,7 @@ internal static partial class SelfTest
             if (differ != 0) errors.Add($"Speed: the {page} settings page turned to differs from the one opened on in {differ} pixel(s)");
         }
 
-        // ---- Something opened without waiting for Windows: asked for on a thread of its own, a single-threaded one,
-        // while this one goes on. Nothing is opened here; the asking is a wait the test ends itself.
-        using (var answered = new ManualResetEventSlim())
-        {
-            var apartment = ApartmentState.Unknown;
-            int asker = 0;
-            long began = System.Diagnostics.Stopwatch.GetTimestamp();
-            var opening = Launcher.OnOwnThread(() =>
-            {
-                apartment = Thread.CurrentThread.GetApartmentState();
-                asker = Environment.CurrentManagedThreadId;
-                answered.Wait(TimeSpan.FromSeconds(5));
-            });
-            double held = System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds;
-            bool stillAsking = opening.IsAlive;
-            answered.Set();
-            bool ended = opening.Join(TimeSpan.FromSeconds(5));
-            found["openingHeldMs"] = Math.Round(held);
-            if (!stillAsking || held > 1000) errors.Add($"Speed: opening something held its caller up ({held:0} ms)");
-            if (!ended || apartment != ApartmentState.STA || asker == Environment.CurrentManagedThreadId)
-                errors.Add($"Speed: something was opened on its caller's thread, or on one that is not single-threaded ({apartment})");
-        }
-
-        // ---- A wait on this thread, written down with what was clicked before it.
+        // ---- A wait on this thread, written down with what was clicked before it, and a click that was taken late.
         var lines = new List<string>();
         var watch = new UiWatch(Dispatcher.CurrentDispatcher, TimeSpan.FromMilliseconds(300), line =>
         {
@@ -148,6 +125,17 @@ internal static partial class SelfTest
                 @"^The bars did not answer for (\d+) ms; Left button down on RadioButton in SettingsView, \d+\.\d s before")).FirstOrDefault(m => m.Success);
             if (match == null || int.Parse(match.Groups[1].Value) is < 300 or > 5000)
                 errors.Add("Speed: a wait of most of a second was not written down with what was clicked: " + string.Join(" | ", written));
+
+            // A click taken late is written down too; not one taken in good time, or one whose time cannot be right.
+            watch.Late("Left button up", button, 450);
+            watch.Late("Left button up", button, 120);
+            watch.Late("Left button up", button, int.MaxValue);
+            watch.Late("Left button up", button, -5);
+            lock (lines) written = lines.ToArray();
+            found["waitsWritten"] = written;
+            if (written.Count(line => line.StartsWith("The bars were ", StringComparison.Ordinal)) != 1
+                || !written.Contains("The bars were 450 ms late for: Left button up on RadioButton in SettingsView"))
+                errors.Add("Speed: a click taken late was not written down once: " + string.Join(" | ", written));
             if (watch.Reports != written.Length) errors.Add($"Speed: {watch.Reports} wait(s) counted, {written.Length} written down");
         }
         finally
@@ -158,6 +146,7 @@ internal static partial class SelfTest
         await Task.Delay(400);
         int before;
         lock (lines) before = lines.Count;
+        watch.Late("Left button up", null, 450);
         Thread.Sleep(700);
         await Task.Delay(400);
         lock (lines)
