@@ -53,8 +53,8 @@ internal sealed class PinBoard : Border
     private readonly Grid _root = new() { Focusable = true, FocusVisualStyle = null };
     private readonly Canvas _overlay = new() { IsHitTestVisible = false };
 
-    private readonly DockPanel _header = new() { Margin = new Thickness(0, 0, 0, 10), LastChildFill = false };
-    private readonly StackPanel _monitors = new() { Orientation = Orientation.Horizontal };
+    private readonly FlowRow _header;
+    private readonly WrapPanel _monitors = new();
     private readonly Border _monitorTrack;
     private readonly TextBlock _count = Note("");
     private readonly Button _showAll;
@@ -75,12 +75,13 @@ internal sealed class PinBoard : Border
 
     private readonly Border _footer;
     private readonly TextBlock _footHint = Note("");
-    private readonly Grid _chosen = new();
+    private readonly FlowRow _chosen;
     private readonly Image _chosenIcon = new() { Width = 24, Height = 24 };
     private readonly ContentControl _chosenPlate = new() { Width = 24, Height = 24, Focusable = false };
     private readonly TextBlock _chosenName = new() { FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _chosenWhat = Note("");
     private readonly List<(TileSize Size, RadioButton Button)> _sizeButtons = new();
+    private readonly Border _sizeTrack;
     private readonly Button _hide;
     private readonly Button _unpin;
 
@@ -124,21 +125,15 @@ internal sealed class PinBoard : Border
         // ---- on top: a button to pin another app; and while each monitor has its own tiles, the monitors, how many tiles
         // the chosen one shows, and a button to show them all there again
         _monitorTrack = Track(_monitors);
-        DockPanel.SetDock(_monitorTrack, Dock.Left);
-        _header.Children.Add(_monitorTrack);
+        _showAll = TextButton(0xE890, "Show all", () => Apply(() => _host.ShowAllStartTilesOn(_device), place: false));
+        _showAll.Margin = new Thickness(0, 0, 10, 0);
+        _count.HorizontalAlignment = HorizontalAlignment.Right;
         _add = TextButton(0xE710, "Pin an app", ShowPicker, "Opening the list of apps to pin");
         _add.ToolTip = "Pin another app to Start: choose it from the list of apps, or browse for a program";
-        _add.Margin = new Thickness(10, 0, 0, 0);
-        DockPanel.SetDock(_add, Dock.Right);
-        _header.Children.Add(_add);
-        _showAll = TextButton(0xE890, "Show all", () => Apply(() => _host.ShowAllStartTilesOn(_device), place: false));
-        _showAll.Margin = new Thickness(10, 0, 0, 0);
-        DockPanel.SetDock(_showAll, Dock.Right);
-        _header.Children.Add(_showAll);
-        _count.VerticalAlignment = VerticalAlignment.Center;
-        _count.Margin = new Thickness(16, 0, 0, 0);
-        DockPanel.SetDock(_count, Dock.Right);
-        _header.Children.Add(_count);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        buttons.Children.Add(_showAll);
+        buttons.Children.Add(_add);
+        _header = new FlowRow(_monitorTrack, _count, buttons, setFirst: true, least: 170) { Margin = new Thickness(0, 0, 0, 10) };
 
         // ---- the board: a place for every tile the menu has room for, and the tiles on them
         _stage.LayoutTransform = _scale;
@@ -188,14 +183,13 @@ internal sealed class PinBoard : Border
         _chosenIcon.VerticalAlignment = VerticalAlignment.Center;
         RenderOptions.SetBitmapScalingMode(_chosenIcon, BitmapScalingMode.HighQuality);
         _chosenPlate.VerticalAlignment = VerticalAlignment.Center;
-        _chosen.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _chosen.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 60 });
-        _chosen.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        _chosen.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var named = new Grid();
+        named.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        named.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var picture = new Grid { Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
         picture.Children.Add(_chosenIcon);
         picture.Children.Add(_chosenPlate);
-        _chosen.Children.Add(picture);
+        named.Children.Add(picture);
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(_chosenName);
         _chosenWhat.Margin = new Thickness(0, 1, 0, 0);
@@ -203,7 +197,7 @@ internal sealed class PinBoard : Border
         _chosenWhat.TextTrimming = TextTrimming.CharacterEllipsis;
         words.Children.Add(_chosenWhat);
         Grid.SetColumn(words, 1);
-        _chosen.Children.Add(words);
+        named.Children.Add(words);
         var sizes = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var (size, name) in Sizes)
         {
@@ -214,22 +208,17 @@ internal sealed class PinBoard : Border
             sizes.Children.Add(button);
             _sizeButtons.Add((size, button));
         }
-        var sizeTrack = Track(sizes);
-        sizeTrack.Margin = new Thickness(12, 0, 0, 0);
-        sizeTrack.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(sizeTrack, 2);
-        _chosen.Children.Add(sizeTrack);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        _sizeTrack = Track(sizes);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
         // Just their icons, with tips, to leave the tile's name room.
         _hide = TextButton(0xED1A, "", () => { if (_picked is { } tile) Apply(() => _host.ShowStartTileOn(_device, tile, Hidden(tile)), place: false); },
             "Hiding or showing a tile on a monitor");
-        _hide.Margin = new Thickness(6, 0, 0, 0);
+        _hide.Margin = new Thickness(0, 0, 6, 0);
         _unpin = TextButton(0xE77A, "", () => { if (_picked is { } tile) Remove(tile); }, "Unpinning a tile");
-        _unpin.Margin = new Thickness(6, 0, 0, 0);
         actions.Children.Add(_hide);
         actions.Children.Add(_unpin);
-        Grid.SetColumn(actions, 3);
-        _chosen.Children.Add(actions);
+        // In a narrow window the sizes go on a line of their own, under the tile's name and what can be done with it.
+        _chosen = new FlowRow(_sizeTrack, named, actions, setFirst: false, least: 130);
         var foot = new Grid();
         foot.Children.Add(_footHint);
         foot.Children.Add(_chosen);
@@ -1286,6 +1275,18 @@ internal sealed class PinBoard : Border
 
     internal int ColumnsShown => _cells.Columns;
 
+    /// <summary>Where each part of the row over the board is, on the board: the monitors, the note and the buttons.</summary>
+    internal IReadOnlyList<(string Name, Rect Box)> HeaderParts => Boxes(
+        ("the monitors", _monitorTrack), ("the note", _count), ("Show all", _showAll), ("Pin an app", _add));
+
+    /// <summary>Where each part of the row under the board is, on the board, while a tile is chosen: its name, the sizes,
+    /// and the buttons to hide and unpin it.</summary>
+    internal IReadOnlyList<(string Name, Rect Box)> FooterParts => Boxes(
+        ("the tile's name", _chosenName), ("the sizes", _sizeTrack), ("Hide", _hide), ("Unpin", _unpin));
+
+    private IReadOnlyList<(string Name, Rect Box)> Boxes(params (string Name, FrameworkElement Part)[] parts) =>
+        parts.Where(part => part.Part.IsVisible).Select(part => (part.Name, Where(part.Part) ?? Rect.Empty)).ToList();
+
     /// <summary>The spot a tile is shown at on the board.</summary>
     internal TileSpot? SpotShown(IStartTile tile) => ShownSpot(tile);
 
@@ -1335,6 +1336,103 @@ internal sealed class PinBoard : Border
     /// A pinned tile on the board, drawn as the menu draws it: an icon, with the name under it, beside it on a wide one,
     /// and none on a small one.
     /// </summary>
+    /// <summary>A row of three parts that keeps each at its own size, whatever the room: a part of a set size, one that
+    /// takes the room the others leave, and a part of a set size at the end. When a narrow window has no room for the
+    /// three side by side, the first of them goes on a line of its own, over the other two or under them; and the part
+    /// that takes what is left goes under the end's when it has no room beside it either.</summary>
+    private sealed class FlowRow : Panel
+    {
+        private const double Gap = 12, LineGap = 8;
+
+        private readonly UIElement _set, _fill, _end;
+        private readonly bool _setFirst;
+        private readonly double _least;
+        private bool _oneLine, _fillBeside;
+
+        /// <param name="set">The part of a set size that goes on a line of its own in a narrow window.</param>
+        /// <param name="fill">The part that takes the room the others leave.</param>
+        /// <param name="end">The part of a set size at the end of the row.</param>
+        /// <param name="setFirst">Whether the set part starts the row, and so goes over the others in a narrow window;
+        /// otherwise it is between the other two, and goes under them.</param>
+        /// <param name="least">The least room the filling part is given beside the others, unless it needs less.</param>
+        public FlowRow(UIElement set, UIElement fill, UIElement end, bool setFirst, double least)
+        {
+            _set = set;
+            _fill = fill;
+            _end = end;
+            _setFirst = setFirst;
+            _least = least;
+            Children.Add(setFirst ? set : fill);
+            Children.Add(setFirst ? fill : set);
+            Children.Add(end);
+        }
+
+        protected override Size MeasureOverride(Size available)
+        {
+            // Each part as wide as it likes first; a part that is not shown takes no room.
+            var any = new Size(double.PositiveInfinity, double.PositiveInfinity);
+            foreach (UIElement part in Children) part.Measure(any);
+            double width = available.Width, set = _set.DesiredSize.Width, end = _end.DesiredSize.Width;
+            bool fills = _fill.DesiredSize.Width > 0;
+            double least = Math.Min(_fill.DesiredSize.Width, _least);
+            double gaps = Gap * Math.Max(0, (set > 0 ? 1 : 0) + (fills ? 1 : 0) + (end > 0 ? 1 : 0) - 1);
+
+            _oneLine = double.IsPositiveInfinity(width) || set + least + end + gaps <= width;
+            if (_oneLine)
+            {
+                if (fills && !double.IsPositiveInfinity(width)) _fill.Measure(new Size(width - set - end - gaps, double.PositiveInfinity));
+                return new Size(
+                    set + _fill.DesiredSize.Width + end + gaps,
+                    Math.Max(_set.DesiredSize.Height, Math.Max(_fill.DesiredSize.Height, _end.DesiredSize.Height)));
+            }
+
+            // The set part on a line of its own, wrapping there when it can and has to.
+            _set.Measure(new Size(width, double.PositiveInfinity));
+            double beside = BesideEnd(width);
+            _fillBeside = fills && beside >= least;
+            if (fills) _fill.Measure(new Size(_fillBeside ? beside : width, double.PositiveInfinity));
+            double others = Under(EndLine, _fillBeside ? 0 : _fill.DesiredSize.Height);
+            return new Size(width, _setFirst ? Under(_set.DesiredSize.Height, others) : Under(others, _set.DesiredSize.Height));
+        }
+
+        protected override Size ArrangeOverride(Size final)
+        {
+            double width = final.Width, set = _set.DesiredSize.Width, end = _end.DesiredSize.Width;
+            if (_oneLine)
+            {
+                // The end at the end, the set part at the start or next to the end, and the filling part in the rest.
+                double from = _setFirst && set > 0 ? set + Gap : 0;
+                double to = BesideEnd(width) - (!_setFirst && set > 0 ? set + Gap : 0);
+                Place(_set, _setFirst ? 0 : to + Gap, set, 0, final.Height);
+                Place(_fill, from, to - from, 0, final.Height);
+                Place(_end, width - end, end, 0, final.Height);
+                return final;
+            }
+
+            double fillUnder = _fillBeside ? 0 : _fill.DesiredSize.Height;
+            double top = _setFirst ? Under(_set.DesiredSize.Height, EndLine) - EndLine : 0;
+            Place(_end, width - end, end, top, EndLine);
+            if (_fillBeside) Place(_fill, 0, BesideEnd(width), top, EndLine);
+            else Place(_fill, 0, width, Under(top + EndLine, fillUnder) - fillUnder, fillUnder);
+            double others = Under(EndLine, fillUnder);
+            Place(_set, 0, set, _setFirst ? 0 : Under(others, _set.DesiredSize.Height) - _set.DesiredSize.Height, _set.DesiredSize.Height);
+            return final;
+        }
+
+        /// <summary>How tall the line of the end part is, with the filling part when it is beside it.</summary>
+        private double EndLine => Math.Max(_end.DesiredSize.Height, _fillBeside ? _fill.DesiredSize.Height : 0);
+
+        /// <summary>The room beside the end part, in a row this wide.</summary>
+        private double BesideEnd(double width) => width - _end.DesiredSize.Width - (_end.DesiredSize.Width > 0 ? Gap : 0);
+
+        /// <summary>The height of one line under another, with room between them when there are both.</summary>
+        private static double Under(double over, double line) => over > 0 && line > 0 ? over + LineGap + line : over + line;
+
+        /// <summary>Puts a part in this much of the row's width, at its own height in the middle of its line's.</summary>
+        private static void Place(UIElement part, double x, double width, double top, double line) => part.Arrange(new Rect(
+            Math.Max(0, x), top + Math.Max(0, Math.Floor((line - part.DesiredSize.Height) / 2)), Math.Max(0, width), part.DesiredSize.Height));
+    }
+
     private sealed class BoardTile : Border
     {
         private readonly PinBoard _board;

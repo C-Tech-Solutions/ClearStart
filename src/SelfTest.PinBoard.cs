@@ -67,6 +67,14 @@ internal static partial class SelfTest
                 double top = (row ?? (FrameworkElement)board).TranslatePoint(new Point(), page).Y;
                 page.ScrollForTest(Math.Max(0, top - 70));
                 await Task.Delay(300);
+                // The same place again after the page's width has changed, for the pictures.
+                async Task ToBoardAsync()
+                {
+                    page.ScrollForTest(0);
+                    await Task.Delay(100);
+                    page.ScrollForTest(Math.Max(0, (row ?? (FrameworkElement)board).TranslatePoint(new Point(), page).Y - 70));
+                    await Task.Delay(200);
+                }
 
                 // The board's tiles, read row by row as it shows them, and where they are: the same as the pins have them
                 // while none is hidden.
@@ -203,6 +211,53 @@ internal static partial class SelfTest
                 await Task.Delay(200);
                 if (!board.ShowsMonitors || board.Device != main) errors.Add($"Pin board: switched on, it shows {board.Device ?? "no monitor"}, not the main display");
                 ExpectHidden("switched on", "");
+
+                // A narrow window: the row over the board and the one under it go onto more lines. Every part of them
+                // stays whole and at its own size, none over another, and the note keeps room for its words.
+                var chosenBefore = board.Picked;
+                board.Choose(Pin(0));
+                await Task.Delay(100);
+                var wide = board.HeaderParts.Concat(board.FooterParts).ToDictionary(part => part.Name, part => part.Box);
+                var lines = new List<string>();
+                foreach (double width in new[] { 760.0, 684, 600 })
+                {
+                    page.Width = width;
+                    await Task.Delay(200);
+                    await ToBoardAsync();
+                    foreach (var parts in new[] { board.HeaderParts, board.FooterParts })
+                    {
+                        lines.Add($"{width} (board {board.ActualWidth:0}): " + string.Join(", ", parts.Select(part => $"{part.Name} {part.Box.Width:0}x{part.Box.Height:0} at {part.Box.X:0},{part.Box.Y:0}")));
+                        if (parts.Count != 4) errors.Add($"Pin board: in a page {width} wide, a part of the rows around the board is gone");
+                        foreach (var (name, box) in parts)
+                        {
+                            if (box.IsEmpty || box.Width < 1 || box.Left < -0.5 || box.Right > board.ActualWidth + 0.5)
+                            {
+                                errors.Add($"Pin board: in a page {width} wide, {name} is cut off");
+                            }
+                            if (name is not ("the note" or "the monitors" or "the tile's name") && (Math.Abs(box.Height - wide[name].Height) > 0.5 || Math.Abs(box.Width - wide[name].Width) > 0.5))
+                            {
+                                errors.Add($"Pin board: in a page {width} wide, {name} is {box.Width:0} by {box.Height:0}, not {wide[name].Width:0} by {wide[name].Height:0}");
+                            }
+                            if (name == "the note" && (box.Height > 54 || box.Width < Math.Min(wide[name].Width, 120)))
+                            {
+                                errors.Add($"Pin board: in a page {width} wide, the note over the board is squeezed to {box.Width:0} by {box.Height:0}");
+                            }
+                            if (parts.Any(other => other.Name != name && Rect.Inflate(other.Box, -0.5, -0.5).IntersectsWith(Rect.Inflate(box, -0.5, -0.5))))
+                            {
+                                errors.Add($"Pin board: in a page {width} wide, {name} is over another part of its row");
+                            }
+                        }
+                    }
+                    pageStage.Save(Path.Combine(directory, $"settings-pin-board-narrow-{width}.png"));
+                    board.BringIntoView(new Rect(0, board.ActualHeight - 10, 10, 10));
+                    await Task.Delay(150);
+                    pageStage.Save(Path.Combine(directory, $"settings-pin-board-narrow-{width}-under.png"));
+                }
+                steps.Add("the rows around the board, narrower: " + string.Join(" | ", lines));
+                page.Width = 880;
+                board.Choose(chosenBefore);
+                await Task.Delay(200);
+                await ToBoardAsync();
 
                 // Into the tray: hidden there, the rest closing up; out of it, shown there again where it is dropped.
                 bool lit = false;
