@@ -34,12 +34,13 @@ its failure recovery still needs desktop testing.
 > taskbar's place. Start with the preview. [Where it stands](docs/status.md) has the full list.
 
 Version 0.21.0 is quicker. At a start the bars are drawn first and docked after, so on one
-desktop they were on screen in two seconds, where they had taken seven and a half. The settings
-window opens in a quarter of a second or less without the bars locking up, and the list of apps
-is read without holding them. **Settings → Start menu** has a board to arrange the pinned tiles,
-with **Pin an app** above it, in place of the line of chips for each monitor, and a slider beside
-each recent switch for how many the menu shows, 1 to 12. A test build with all of it was used by
-hand on that desktop. [Where it stands](docs/status.md#in-0210-not-run-yet) says what was run.
+desktop they were on screen in two seconds, where they had taken seven and a half. There the
+settings window opened in 130 to 260 ms, where it took about a second, without the bars locking
+up, and the list of apps is read without holding them. **Settings → Start menu** has a board to
+arrange the pinned tiles, with **Pin an app** above it, in place of the line of chips for each
+monitor, and a slider beside each recent switch for how many the menu shows, 1 to 12. The quicker
+start and the board were tried by hand with test builds; the sliders have not been tried by hand
+yet. [Where it stands](docs/status.md#in-0210-not-run-yet) says what was run.
 Version 0.20.0 adds recent apps and files to the start menu. While nothing is typed, the last
 four apps opened from the menu and the last four files from Windows' list of recent items are
 above All apps, each under a heading of its own, and **Settings → Start menu → Recent** has a
