@@ -623,6 +623,12 @@ public sealed class StartMenuSettings
     /// </summary>
     public bool ShowRecentFiles { get; set; } = true;
 
+    /// <summary>How many recent apps the menu shows, 1 to <see cref="Recents.MostShown"/>.</summary>
+    public int RecentAppsCount { get; set; } = Recents.ShownAtFirst;
+
+    /// <summary>How many recent files the menu shows, 1 to <see cref="Recents.MostShown"/>.</summary>
+    public int RecentFilesCount { get; set; } = Recents.ShownAtFirst;
+
     /// <summary>
     /// The apps last opened from the menu, newest first, each as a pin of it stores it. Kept while
     /// <see cref="ShowRecentApps"/> is on; null = none yet.
@@ -994,6 +1000,8 @@ public sealed class Settings
         settings.StartMenu.PlacesRowHeight = Math.Clamp(settings.StartMenu.PlacesRowHeight, 28, 52);
         settings.StartMenu.PinScale = Math.Clamp(settings.StartMenu.PinScale, 70, 150);
         settings.StartMenu.AppsWidth = Math.Clamp(settings.StartMenu.AppsWidth, 200, 420);
+        settings.StartMenu.RecentAppsCount = Math.Clamp(settings.StartMenu.RecentAppsCount, 1, Recents.MostShown);
+        settings.StartMenu.RecentFilesCount = Math.Clamp(settings.StartMenu.RecentFilesCount, 1, Recents.MostShown);
         // A hand-edited order with a part missing or named twice is no order: the menu is laid out as with none.
         if (settings.StartMenu.Order is { } order && !StartMenuSettings.IsOrder(order)) settings.StartMenu.Order = null;
         settings.Weather ??= new WeatherSettings();

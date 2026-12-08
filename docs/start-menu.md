@@ -99,19 +99,20 @@ heading of its own, with **All apps** below them. They scroll with the list. Cli
 keys and Enter, right-clicking and dragging onto the pins work on them as on any app or file in
 the list or the search.
 
-- **Recent apps:** the last four apps opened from the menu, from the list of apps, a pinned tile or
-  the search. ClearStart keeps the last twelve in its settings file, so an app taken off the PC
-  leaves its place to the next one. Only apps in the list count: a tile for a shortcut, or for a
-  program, file or folder pinned from where it is on the disk, is not kept.
-- **Recent files:** the last four files opened on the PC, from the list of recent items Windows
-  keeps for File Explorer and the jump lists. Folders are left out, and so is a file that is gone
-  since. They are read again each time the menu opens.
+- **Recent apps:** the last apps opened from the menu, from the list of apps, a pinned tile or the
+  search. ClearStart keeps the last twelve in its settings file, so an app taken off the PC leaves
+  its place to the next one. Only apps in the list count: a tile for a shortcut, or for a program,
+  file or folder pinned from where it is on the disk, is not kept.
+- **Recent files:** the last files opened on the PC, from the list of recent items Windows keeps
+  for File Explorer and the jump lists. Folders are left out, and so is a file that is gone since.
+  They are read again each time the menu opens.
 
-Switch either one off under **Settings → Start menu → Recent**. Switching **Recent apps** off also
-forgets the apps kept. Windows' own switch, **Show recently opened items in Start, Jump Lists, and
-File Explorer** under **Settings → Personalization → Start**, turns the recent files off too:
-with it off, Windows keeps no list. With nothing to show, the list is All apps alone, as it was
-before.
+The menu shows four of each unless you choose another number. Under **Settings → Start menu →
+Recent**, the slider next to each switch says how many, from one to twelve, and the switch turns
+them off. Switching **Recent apps** off also forgets the apps kept. Windows' own switch, **Show
+recently opened items in Start, Jump Lists, and File Explorer** under **Settings → Personalization
+→ Start**, turns the recent files off too: with it off, Windows keeps no list. With nothing to
+show, the list is All apps alone, as it was before.
 
 ## Arranging the tiles
 

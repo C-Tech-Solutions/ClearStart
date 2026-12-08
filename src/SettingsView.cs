@@ -453,6 +453,24 @@ internal sealed partial class SettingsView : UserControl
         return line;
     }
 
+    /// <summary>
+    /// How many of the recent apps or files the menu shows, as a slider, next to the switch for them. The slider rests
+    /// while they are switched off.
+    /// </summary>
+    private FrameworkElement HowManyAnd(Func<int> get, Action<int> set, string one, string many, CheckBox toggle, Func<bool> on)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        // Shorter than the other sliders, for a few steps, so the row's words keep their room next to the switch.
+        var slider = SliderWith(1, Recents.MostShown, 1, () => get(), value => set((int)Math.Round(value)),
+            value => value == 1 ? $"1 {one}" : $"{value:0} {many}", SettingsChange.StartMenu, on, width: 130);
+        slider.Margin = new Thickness(0, 0, 18, 0);
+        slider.VerticalAlignment = VerticalAlignment.Center;
+        toggle.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(slider);
+        row.Children.Add(toggle);
+        return row;
+    }
+
     private Panel StartMenuPage()
     {
         var look = new LookTarget(
@@ -473,16 +491,19 @@ internal sealed partial class SettingsView : UserControl
 
         page.Children.Add(Group("Recent"));
         page.Children.Add(Row("Recent apps",
-            "The apps last opened from this menu, above All apps while nothing is typed. Off: none are shown, and none are kept",
-            Toggle(() => StartMenu.ShowRecentApps, value =>
-            {
-                StartMenu.ShowRecentApps = value;
-                // Off means none are kept: those already kept go too.
-                if (!value) StartMenu.RecentApps = null;
-            }, SettingsChange.StartMenu)));
+            "The last ones opened from this menu, above All apps while nothing is typed. Off: none are shown or kept",
+            HowManyAnd(() => StartMenu.RecentAppsCount, value => StartMenu.RecentAppsCount = value, "app", "apps",
+                Toggle(() => StartMenu.ShowRecentApps, value =>
+                {
+                    StartMenu.ShowRecentApps = value;
+                    // Off means none are kept: those already kept go too.
+                    if (!value) StartMenu.RecentApps = null;
+                }, SettingsChange.StartMenu), () => StartMenu.ShowRecentApps)));
         page.Children.Add(Row("Recent files",
-            "The files last opened, from Windows' list of recent items, above All apps while nothing is typed. Windows' own switch for recently opened items turns them off too",
-            Toggle(() => StartMenu.ShowRecentFiles, value => StartMenu.ShowRecentFiles = value, SettingsChange.StartMenu)));
+            "From Windows' list of recent items, above All apps while nothing is typed. Windows' own switch for them turns them off too",
+            HowManyAnd(() => StartMenu.RecentFilesCount, value => StartMenu.RecentFilesCount = value, "file", "files",
+                Toggle(() => StartMenu.ShowRecentFiles, value => StartMenu.ShowRecentFiles = value, SettingsChange.StartMenu),
+                () => StartMenu.ShowRecentFiles)));
 
         page.Children.Add(Group("Size"));
         page.Children.Add(Row("Width",
@@ -1486,7 +1507,7 @@ internal sealed partial class SettingsView : UserControl
     }
 
     private FrameworkElement SliderWith(double min, double max, double step, Func<double> get, Action<double> set,
-        Func<double, string> label, SettingsChange what, Func<bool>? enabled = null)
+        Func<double, string> label, SettingsChange what, Func<bool>? enabled = null, double width = 210)
     {
         var slider = new Slider
         {
@@ -1495,7 +1516,7 @@ internal sealed partial class SettingsView : UserControl
             TickFrequency = step,
             SmallChange = step,
             LargeChange = step * 5,
-            Width = 210,
+            Width = width,
             Style = StyleOf("SettingsSlider"),
         };
         var text = new TextBlock
