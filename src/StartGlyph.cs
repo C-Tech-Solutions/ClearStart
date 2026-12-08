@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -343,8 +344,9 @@ internal static class StartGlyph
     /// Reads a picture at no more than <see cref="MostPixels"/> on its longest side. A photo straight from a phone
     /// can be a hundred times that, and reading all of it only to shrink it takes seconds and hundreds of megabytes
     /// on the thread that draws the bars. So the size is read first, and a large picture is read small to begin with.
+    /// A picture that cannot be read is thrown as that, whichever way it was read.
     /// </summary>
-    private static BitmapSource Read(Stream stream)
+    internal static BitmapSource Read(Stream stream)
     {
         // Only how large each picture in the file is: nothing of the pictures themselves is read for this.
         var sizes = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
@@ -362,6 +364,11 @@ internal static class StartGlyph
         if (longest > MostPixels && sizes.Frames.Count == 1)
         {
             var small = new BitmapImage();
+            // A picture whose size could be read but whose pixels cannot (its drive went away, say) is not thrown by
+            // WPF here: it hands back one clear pixel and says why in this event. Thrown on, so that the button shows
+            // its own sign and the reason is written down, as for any other picture that cannot be read.
+            Exception? failed = null;
+            small.DecodeFailed += (_, e) => failed = e.ErrorException;
             small.BeginInit();
             small.CacheOption = BitmapCacheOption.OnLoad;
             // One side is enough: the other follows from the picture's own proportions.
@@ -369,6 +376,7 @@ internal static class StartGlyph
             else small.DecodePixelHeight = MostPixels;
             small.StreamSource = stream;
             small.EndInit();
+            if (failed != null) ExceptionDispatchInfo.Capture(failed).Throw();
             return small;
         }
 

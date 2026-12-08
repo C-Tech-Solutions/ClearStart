@@ -12,11 +12,12 @@ namespace ClearStart;
 internal static partial class SelfTest
 {
     /// <summary>
-    /// What keeps the bars answering. A large picture comes back small and still the right way round; a settings page
-    /// made when it is turned to looks the same as one the window opened on; and a wait on this thread is written down
-    /// with what was clicked before it, as is a click taken late. A part that is merely new is marked as reported
-    /// to screen readers, and a later change to it is left for WPF to report. The app list is read without this thread
-    /// standing still for it. The pictures are the self-test's own, in its folder, and the wait is one it makes itself.
+    /// What keeps the bars answering. A large picture comes back small and still the right way round, and one whose
+    /// read breaks off is no picture at all; a settings page made when it is turned to looks the same as one the
+    /// window opened on; and a wait on this thread is written down with what was clicked before it, as is a click
+    /// taken late. A part that is merely new is marked as reported to screen readers, and a later change to it is left
+    /// for WPF to report. The app list is read without this thread standing still for it. The pictures are the
+    /// self-test's own, in its folder, and the wait is one it makes itself.
     /// </summary>
     private static async Task<object> CheckSpeedAsync(ShellHost host, string directory, List<string> errors)
     {
@@ -80,6 +81,42 @@ internal static partial class SelfTest
         // A file with the picture in two sizes, the small one first: the large one is taken, and made smaller.
         Read("a file of two sizes", Saved("speed-two.tif", new TiffBitmapEncoder(), Made(100, 50), Made(1000, 500)), 512, 256);
         found["pictureSizes"] = sizes;
+
+        // ---- A large picture whose size reads but whose pixels do not is no picture. Left to itself WPF hands back
+        // one clear pixel for it, and the Start button would be blank instead of showing its own sign.
+        string breaking = Saved("speed-breaks-off.bmp", new BmpBitmapEncoder(), Made(1200, 800));
+        using (var broken = new BreaksOff(File.OpenRead(breaking)))
+        {
+            // The size has to read through it, or the read below would fail for that and show nothing.
+            int width = 0;
+            string? why = null;
+            try
+            {
+                width = BitmapDecoder.Create(broken, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0].PixelWidth;
+            }
+            catch (Exception ex)
+            {
+                why = ex.Message;
+            }
+            if (width != 1200)
+            {
+                errors.Add($"Speed: the size of the picture that breaks off was not read ({why ?? width.ToString()}), so nothing is checked with it");
+            }
+            else
+            {
+                broken.Position = 0;
+                try
+                {
+                    var got = StartGlyph.Read(broken);
+                    found["pictureThatBreaksOff"] = $"{got.PixelWidth}x{got.PixelHeight}";
+                    errors.Add($"Speed: a picture whose read breaks off came back as {got.PixelWidth}x{got.PixelHeight}, not as no picture");
+                }
+                catch (Exception ex)
+                {
+                    found["pictureThatBreaksOff"] = ex.GetType().Name;
+                }
+            }
+        }
 
         // ---- The settings window's pages, made when they are turned to.
         var view = new SettingsView(host, SettingsPage.Weather);
@@ -255,6 +292,36 @@ internal static partial class SelfTest
         }
 
         return found;
+    }
+
+    /// <summary>A file that reads as far as its middle and no further, as one on a drive that went away would.</summary>
+    private sealed class BreaksOff(Stream whole) : Stream
+    {
+        private readonly long _middle = whole.Length / 2;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => true;
+        public override bool CanWrite => false;
+        public override long Length => whole.Length;
+        public override long Position { get => whole.Position; set => whole.Position = value; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            long left = _middle - whole.Position;
+            if (left <= 0) throw new IOException("The self-test's picture breaks off here.");
+            return whole.Read(buffer, offset, (int)Math.Min(count, left));
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => whole.Seek(offset, origin);
+        public override void Flush() { }
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) whole.Dispose();
+            base.Dispose(disposing);
+        }
     }
 
     /// <summary>How many pixels two picture files of one size differ in; every one of them if the sizes differ.</summary>
