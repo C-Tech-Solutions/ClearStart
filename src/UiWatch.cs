@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
@@ -79,7 +80,7 @@ internal sealed class UiWatch : IDisposable
             string line = $"The bars did not answer for {waited.TotalMilliseconds:0} ms";
             if (_last is { } input && answered - input.At is var ago && ago <= waited + JustBefore)
             {
-                line += $"; {input.What}, {ago.TotalSeconds:0.0} s before they answered again";
+                line += $"; {input.What}, {ago.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s before they answered again";
             }
             Write(line);
         }

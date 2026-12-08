@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation.Peers;
@@ -14,8 +15,8 @@ internal static partial class SelfTest
     /// What keeps the bars answering. A large picture comes back small and still the right way round; a settings page
     /// made when it is turned to looks the same as one the window opened on; and a wait on this thread is written down
     /// with what was clicked before it, as is a click taken late. A part that is merely new is marked as reported
-    /// to screen readers, and a later change to it is left for WPF to report. The pictures are the self-test's own, in
-    /// its folder, and the wait is one it makes itself.
+    /// to screen readers, and a later change to it is left for WPF to report. The app list is read without this thread
+    /// standing still for it. The pictures are the self-test's own, in its folder, and the wait is one it makes itself.
     /// </summary>
     private static async Task<object> CheckSpeedAsync(ShellHost host, string directory, List<string> errors)
     {
@@ -164,6 +165,43 @@ internal static partial class SelfTest
                     errors.Add("Speed: a part added later was not given a peer with its name and state noted");
                 if (listed == 0 || after != listed)
                     errors.Add($"Speed: the list a part was added to went from {listed} to {after} before WPF could report it");
+            }
+        }
+
+        // ---- The app list, read without this thread standing still for it.
+        {
+            var waits = new List<string>();
+            var free = new UiWatch(Dispatcher.CurrentDispatcher, TimeSpan.FromMilliseconds(300), line =>
+            {
+                lock (waits) waits.Add(line);
+            });
+            var again = new AppCatalog();
+            try
+            {
+                again.Load(watch: false);
+                // Windows has handed the whole list over once no app has come for a second.
+                var all = Stopwatch.StartNew();
+                var quiet = Stopwatch.StartNew();
+                int count = 0;
+                while (all.Elapsed < TimeSpan.FromSeconds(30) && (count == 0 || quiet.Elapsed < TimeSpan.FromSeconds(1)))
+                {
+                    await Task.Delay(50);
+                    if (again.Apps.Count == count) continue;
+                    count = again.Apps.Count;
+                    quiet.Restart();
+                }
+                await Task.Delay(400);
+                string[] written;
+                lock (waits) written = waits.ToArray();
+                found["appListRead"] = new { apps = count, waits = written };
+                if (count == 0) errors.Add("Speed: the app list read a second time gave no apps");
+                if (written.Length > 0)
+                    errors.Add("Speed: this thread stood still while the app list was read: " + string.Join(" | ", written));
+            }
+            finally
+            {
+                free.Dispose();
+                again.Dispose();
             }
         }
 

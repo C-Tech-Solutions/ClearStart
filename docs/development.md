@@ -165,6 +165,12 @@ added, and every later change; what a screen reader can ask for is the same. The
 four private fields of WPF's `AutomationPeer`; the self-test fails if they are gone, and then
 nothing is done and WPF reports as before.
 
+The app list is read on a thread of the library's own, but Windows runs each call on its object for
+the apps folder on the thread that object was made on. The library makes it on the thread that asks
+for the list, which is the UI thread, so the read of the whole folder ran there after all: over half
+a second, moments after the bars came up. `AppCatalog.Load` has the object made on another thread
+first.
+
 Windows takes about half a second to answer when it is asked for one of its settings pages
 (`ms-settings:`). That wait is left on the UI thread: measured, the bars go on drawing and take
 clicks and turns of the wheel within 50 ms all the while, and the page comes to the front no sooner
