@@ -97,6 +97,11 @@ internal sealed class ShellHost : IDisposable
     private bool _started;
     private bool _trayStarted;
     private bool _watchingFirstFrame;
+    // Counts the times the bars were all opened anew; a newer build stops the docking of an older one's bars.
+    private int _barsBuild;
+    // True from opening the bars until they are docked; meanwhile, what waits for them is kept in _afterDocking.
+    private bool _docking;
+    private readonly List<Action> _afterDocking = new();
     private bool _disposed;
 
     public ShellHost(HostMode mode, string? logDirectory = null)
@@ -293,11 +298,21 @@ internal sealed class ShellHost : IDisposable
         UpdateWinKeyHook();
 
         Log.Info($"Started in {Mode} mode with {_bars.Count} taskbar(s)");
-        if (Mode == HostMode.Live) TaskbarEdge.StartedUp();
 
-        // Queued behind the drawing of the bars, so it runs when they are on screen, and then held until their pinned
-        // icons have come in.
-        _dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => AfterPinsAppear(StartDeferredServices)));
+        // The bars are on screen and docked by then. An Explorer restart held back while ClearStart starts may go
+        // ahead, and the rest of the start-up is held until the bars' pinned icons have come in.
+        WhenDocked(() =>
+        {
+            if (Mode == HostMode.Live) TaskbarEdge.StartedUp();
+            _dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => AfterPinsAppear(StartDeferredServices)));
+        });
+    }
+
+    /// <summary>Runs the action once the bars being opened are docked, or now when none are waiting.</summary>
+    private void WhenDocked(Action action)
+    {
+        if (_docking) _afterDocking.Add(action);
+        else action();
     }
 
     // The longest the rest of the start-up waits for the pinned icons: the two seconds the icons themselves wait for a
@@ -1193,16 +1208,17 @@ internal sealed class ShellHost : IDisposable
 
     private static bool IsSideBar(AppBarEdge edge) => edge is AppBarEdge.Left or AppBarEdge.Right;
 
-    private TaskbarWindow OpenBar(AppBarScreen screen)
+    /// <param name="dockLater">The bar is only placed on its edge, and docked by <see cref="TaskbarWindow.Dock"/>.</param>
+    private TaskbarWindow OpenBar(AppBarScreen screen, bool dockLater = false)
     {
         var edge = ResolveEdge(screen.DeviceName);
         double size = Settings.Current.Taskbar.SizeFor(screen.DeviceName, IsSideBar(edge));
         long step = StartTiming.BeginStep();
-        var bar = new TaskbarWindow(this, screen, edge, size);
+        var bar = new TaskbarWindow(this, screen, edge, size, dockLater);
         StartTiming.EndStep($"{TaskbarSettings.MonitorKey(screen.DeviceName)} build content", step);
         step = StartTiming.BeginStep();
         bar.Show();
-        StartTiming.EndStep($"{TaskbarSettings.MonitorKey(screen.DeviceName)} show and dock", step);
+        StartTiming.EndStep($"{TaskbarSettings.MonitorKey(screen.DeviceName)} {(dockLater ? "show" : "show and dock")}", step);
         bar.SetStartMenuVisible(_startMenu?.IsVisible == true);
         Log.Info($"Taskbar on {TaskbarSettings.MonitorKey(screen.DeviceName)}: {edge} edge, {size} thick");
         return bar;
@@ -1211,54 +1227,107 @@ internal sealed class ShellHost : IDisposable
     private void RebuildBars()
     {
         CloseBars();
-        long step = StartTiming.BeginStep();
-        FindWindowsTaskbars();
-        RefreshTrayLists();
-
-        _screenSignature = ScreenSignature();
-        var plan = PlanBars();
-        StartTiming.EndStep("monitor and docking plan", step);
-        int failures = 0;
-
-        foreach (var screen in plan)
+        int build = ++_barsBuild;
+        // An older build's docking stops now and leaves what waits for the bars to this one. When this one opens no bar,
+        // or fails before its bars' docking is queued, that goes ahead at once instead of waiting for bars that never come.
+        bool docking = false;
+        try
         {
-            try
+            long step = StartTiming.BeginStep();
+            FindWindowsTaskbars();
+            RefreshTrayLists();
+
+            _screenSignature = ScreenSignature();
+            var plan = PlanBars();
+            StartTiming.EndStep("monitor and docking plan", step);
+            int failures = 0;
+
+            foreach (var screen in plan)
             {
-                _bars.Add(OpenBar(screen));
+                try
+                {
+                    _bars.Add(OpenBar(screen, dockLater: true));
+                }
+                catch (Exception ex)
+                {
+                    failures++;
+                    Log.Error($"Could not open a taskbar on {screen.DeviceName}", ex);
+                }
             }
-            catch (Exception ex)
+
+            if (_bars.Count > 0)
             {
-                failures++;
-                Log.Error($"Could not open a taskbar on {screen.DeviceName}", ex);
+                // Docking waits on Explorer, which is slow while it is busy starting or moving windows out of the way,
+                // and the bars are not drawn while it waits. So they are drawn first, and docked after, one at a time:
+                // each in a step of its own, queued behind the drawing.
+                _docking = true;
+                var toDock = _bars.ToList();
+                _dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => DockNext(build, toDock, 0)));
+                docking = true;
+                if (!HasRenderedBars) WatchFirstFrame();
+            }
+
+            if (failures > 0 || _bars.Count == 0)
+            {
+                RetryRebuildLater();
+            }
+            else
+            {
+                _rebuildRetries = 0;
             }
         }
-
-        if (failures > 0 || _bars.Count == 0)
+        finally
         {
-            RetryRebuildLater();
+            if (!docking) FinishDocking();
+        }
+    }
+
+    private void DockNext(int build, List<TaskbarWindow> toDock, int next)
+    {
+        // The bars were closed and opened anew since: the new ones are docked instead.
+        if (_disposed || build != _barsBuild) return;
+        if (next == 0 && !HasRenderedBars) Log.Info($"Taskbars on screen, {StartTiming.Describe()}");
+        var bar = toDock[next];
+        try
+        {
+            bar.Dock();
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Could not dock the taskbar on {TaskbarSettings.MonitorKey(bar.Device)}", ex);
+        }
+
+        if (next + 1 < toDock.Count)
+        {
+            _dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => DockNext(build, toDock, next + 1)));
         }
         else
         {
-            _rebuildRetries = 0;
+            FinishDocking();
         }
+    }
+
+    private void FinishDocking()
+    {
+        _docking = false;
         if (_bars.Count > 0)
         {
-            // New bars are docked as they open, but on monitors that have just come back Windows can still give their
-            // area to the desktop afterwards.
+            // On monitors that have just come back, Windows can still give a docked bar's area to the desktop afterwards.
             _roomWatch.Watch();
-            if (!HasRenderedBars) WatchFirstFrame();
-            // A display can wake after the initial build failed. Every successful retry gets this check;
-            // EarlySession only signals once, after the queued render work has completed.
-            _dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            if (!HasRenderedBars)
             {
-                if (_disposed || _bars.Count == 0) return;
-                if (!HasRenderedBars)
-                {
-                    HasRenderedBars = true;
-                    Log.Info($"Taskbars on screen, {StartTiming.Describe()}");
-                }
-                if (Mode == HostMode.Live) EarlySession.BarsReady();
-            }));
+                HasRenderedBars = true;
+                Log.Info($"Taskbars docked, {StartTiming.Describe()}");
+            }
+            // A display can wake after the initial build failed. Every successful build signals; EarlySession acts once.
+            if (Mode == HostMode.Live) EarlySession.BarsReady();
+        }
+
+        var waiting = _afterDocking.ToList();
+        _afterDocking.Clear();
+        foreach (var action in waiting)
+        {
+            action();
         }
     }
 
