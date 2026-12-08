@@ -1217,49 +1217,57 @@ internal sealed class ShellHost : IDisposable
     {
         CloseBars();
         int build = ++_barsBuild;
-        long step = StartTiming.BeginStep();
-        FindWindowsTaskbars();
-        RefreshTrayLists();
-
-        _screenSignature = ScreenSignature();
-        var plan = PlanBars();
-        StartTiming.EndStep("monitor and docking plan", step);
-        int failures = 0;
-
-        foreach (var screen in plan)
+        // An older build's docking stops now and leaves what waits for the bars to this one. When this one opens no bar,
+        // or fails before its bars' docking is queued, that goes ahead at once instead of waiting for bars that never come.
+        bool docking = false;
+        try
         {
-            try
+            long step = StartTiming.BeginStep();
+            FindWindowsTaskbars();
+            RefreshTrayLists();
+
+            _screenSignature = ScreenSignature();
+            var plan = PlanBars();
+            StartTiming.EndStep("monitor and docking plan", step);
+            int failures = 0;
+
+            foreach (var screen in plan)
             {
-                _bars.Add(OpenBar(screen, dockLater: true));
+                try
+                {
+                    _bars.Add(OpenBar(screen, dockLater: true));
+                }
+                catch (Exception ex)
+                {
+                    failures++;
+                    Log.Error($"Could not open a taskbar on {screen.DeviceName}", ex);
+                }
             }
-            catch (Exception ex)
-            {
-                failures++;
-                Log.Error($"Could not open a taskbar on {screen.DeviceName}", ex);
-            }
-        }
 
-        if (failures > 0 || _bars.Count == 0)
-        {
-            RetryRebuildLater();
+            if (_bars.Count > 0)
+            {
+                // Docking waits on Explorer, which is slow while it is busy starting or moving windows out of the way,
+                // and the bars are not drawn while it waits. So they are drawn first, and docked after, one at a time:
+                // each in a step of its own, queued behind the drawing.
+                _docking = true;
+                var toDock = _bars.ToList();
+                _dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => DockNext(build, toDock, 0)));
+                docking = true;
+                if (!HasRenderedBars) WatchFirstFrame();
+            }
+
+            if (failures > 0 || _bars.Count == 0)
+            {
+                RetryRebuildLater();
+            }
+            else
+            {
+                _rebuildRetries = 0;
+            }
         }
-        else
+        finally
         {
-            _rebuildRetries = 0;
-        }
-        if (_bars.Count > 0)
-        {
-            if (!HasRenderedBars) WatchFirstFrame();
-            // Docking waits on Explorer, which is slow while it is busy starting or moving windows out of the way, and
-            // the bars are not drawn while it waits. So they are drawn first, and docked after, one at a time: each in
-            // a step of its own, queued behind the drawing.
-            _docking = true;
-            var toDock = _bars.ToList();
-            _dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => DockNext(build, toDock, 0)));
-        }
-        else
-        {
-            FinishDocking();
+            if (!docking) FinishDocking();
         }
     }
 
