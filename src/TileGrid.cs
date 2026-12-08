@@ -256,13 +256,19 @@ public sealed class TileGrid : Panel
     /// <summary>
     /// The spot on the whole grid, shown tiles or not, of a spot on this one: the columns and rows of places that only
     /// tiles not shown here are in are counted back in. Past the tiles, it is as far past the last of them.
+    /// <paramref name="first"/>: where such columns or rows come just before the spot, the first of them, for a tile
+    /// shown here again, which may be the one in them.
     /// </summary>
-    internal TileSpot WholeSpot(TileSpot shown) => new(Whole(_columns, shown.X), Whole(_rows, shown.Y));
+    internal TileSpot WholeSpot(TileSpot shown, bool first = false) =>
+        new(Whole(_columns, shown.X, first), Whole(_rows, shown.Y, first));
 
-    private static int Whole(int[] kept, int half)
+    private static int Whole(int[] kept, int half, bool first)
     {
         int place = half / 2;
-        int whole = place < kept.Length ? kept[place] : (kept.Length == 0 ? 0 : kept[^1] + 1) + place - kept.Length;
+        int whole = place >= kept.Length ? (kept.Length == 0 ? 0 : kept[^1] + 1) + place - kept.Length
+            : !first ? kept[place]
+            : place == 0 ? 0
+            : kept[place - 1] + 1;
         return whole * 2 + half % 2;
     }
 

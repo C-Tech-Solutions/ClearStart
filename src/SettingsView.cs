@@ -65,8 +65,9 @@ internal sealed partial class SettingsView : UserControl
     private readonly ShellHost _host;
     // Each control adds one of these; together they bring every control in line with the settings.
     private readonly List<Action> _loaders = new();
+    // The pages made so far (see Frame).
     private readonly Dictionary<SettingsPage, Panel> _pages = new();
-    // Each page inside the frame that keeps it to a readable width.
+    // Each of them inside the frame that keeps it to a readable width.
     private readonly Dictionary<SettingsPage, FrameworkElement> _frames = new();
     private readonly Dictionary<SettingsPage, RadioButton> _nav = new();
     private readonly ScrollViewer _pageHost;
@@ -94,20 +95,6 @@ internal sealed partial class SettingsView : UserControl
         Background = Ui.Brush(PageColor);
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
-
-        _pages[SettingsPage.Appearance] = AppearancePage();
-        _pages[SettingsPage.Taskbar] = TaskbarPage();
-        _pages[SettingsPage.StartMenu] = StartMenuPage();
-        _pages[SettingsPage.Weather] = WeatherPage();
-        _pages[SettingsPage.About] = AboutPage();
-        foreach (var (key, content) in _pages)
-        {
-            // One column that stops growing at the page width; what is left over stays empty on the right.
-            var frame = new Grid();
-            frame.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = PageWidth + (2 * PageMargin) });
-            frame.Children.Add(content);
-            _frames[key] = frame;
-        }
 
         // Down the left: the icon and name, the pages, and the version at the foot.
         var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 18, 0, 18) };
@@ -159,16 +146,45 @@ internal sealed partial class SettingsView : UserControl
         Content = root;
 
         Show(page);
-        LoadValues();
     }
+
+    /// <summary>How many of the pages have been made so far.</summary>
+    internal int PagesMade => _pages.Count;
 
     /// <summary>Turns to a page.</summary>
     public void Show(SettingsPage page)
     {
-        if (!_frames.TryGetValue(page, out var content)) return;
-        _pageHost.Content = content;
+        if (!_nav.TryGetValue(page, out var item)) return;
+        bool made = !_frames.ContainsKey(page);
+        _pageHost.Content = Frame(page);
         _pageHost.ScrollToTop();
-        _nav[page].IsChecked = true;
+        item.IsChecked = true;
+        // Its controls are new: bring them in line with the settings.
+        if (made) LoadValues();
+    }
+
+    /// <summary>
+    /// A page inside the frame that keeps it to a readable width. A page is made the first time it is turned to:
+    /// the window opens on one of them, and making all five first was a good part of the wait for it.
+    /// </summary>
+    private FrameworkElement Frame(SettingsPage page)
+    {
+        if (_frames.TryGetValue(page, out var known)) return known;
+        Panel content = page switch
+        {
+            SettingsPage.Taskbar => TaskbarPage(),
+            SettingsPage.StartMenu => StartMenuPage(),
+            SettingsPage.Weather => WeatherPage(),
+            SettingsPage.About => AboutPage(),
+            _ => AppearancePage(),
+        };
+        _pages[page] = content;
+        // One column that stops growing at the page width; what is left over stays empty on the right.
+        var frame = new Grid();
+        frame.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = PageWidth + (2 * PageMargin) });
+        frame.Children.Add(content);
+        _frames[page] = frame;
+        return frame;
     }
 
     /// <summary>For the self-test: the page scrolled this far down, to draw the part that is out of sight.</summary>
@@ -438,100 +454,6 @@ internal sealed partial class SettingsView : UserControl
     }
 
     /// <summary>
-    /// The start menu's pinned apps and folders as chips to switch on and off for one monitor, and a button that
-    /// shows them all there again, those pinned later too.
-    /// </summary>
-    private FrameworkElement StartPinChips(string device)
-    {
-        var chips = new WrapPanel();
-        var none = Small("Nothing is pinned to Start yet.");
-        var state = Small("");
-        state.Margin = new Thickness(0, 0, 12, 0);
-        state.VerticalAlignment = VerticalAlignment.Center;
-        var all = Button("Show them all", () => Change(() => _host.ShowAllStartTilesOn(device), SettingsChange.None));
-        var foot = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-        foot.Children.Add(state);
-        foot.Children.Add(all);
-        var body = new StackPanel();
-        body.Children.Add(chips);
-        body.Children.Add(none);
-        body.Children.Add(foot);
-        var made = new List<(IStartTile Tile, string Name, CheckBox Chip)>();
-
-        _loaders.Add(() =>
-        {
-            if (!StartMenu.PinsPerMonitor) return;
-
-            // The chips are only made again when the tiles themselves changed; a click just refills them.
-            var tiles = _host.Pins.Start.ToList();
-            if (!tiles.Select(tile => (tile, tile.Name)).SequenceEqual(made.Select(chip => (chip.Tile, chip.Name))))
-            {
-                chips.Children.Clear();
-                made.Clear();
-                foreach (var tile in tiles)
-                {
-                    FrameworkElement icon;
-                    if (tile is PinnedItem pin)
-                    {
-                        var image = new Image { Width = 16, Height = 16 };
-                        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
-                        // The icon may still be loading; the binding picks it up when it arrives.
-                        image.SetBinding(Image.SourceProperty, new System.Windows.Data.Binding("LargeIcon") { Source = pin.Item });
-                        icon = image;
-                    }
-                    else
-                    {
-                        icon = new TextBlock
-                        {
-                            FontFamily = IconFont,
-                            FontSize = 15,
-                            Text = "\uE8B7",
-                            VerticalAlignment = VerticalAlignment.Center,
-                        };
-                    }
-                    icon.Margin = new Thickness(0, 0, 7, 0);
-
-                    var words = new StackPanel { Orientation = Orientation.Horizontal };
-                    words.Children.Add(icon);
-                    words.Children.Add(new TextBlock
-                    {
-                        Text = tile.Name,
-                        MaxWidth = 170,
-                        TextTrimming = TextTrimming.CharacterEllipsis,
-                        VerticalAlignment = VerticalAlignment.Center,
-                    });
-
-                    var chip = new CheckBox { Style = StyleOf("ChoiceChip"), Content = words };
-                    var shown = tile;
-                    chip.Click += (_, _) =>
-                    {
-                        bool show = chip.IsChecked == true;
-                        Change(() => _host.ShowStartTileOn(device, shown, show), SettingsChange.None);
-                    };
-                    chips.Children.Add(chip);
-                    made.Add((tile, tile.Name, chip));
-                }
-            }
-
-            var here = _host.StartPinsShownOn(device);
-            foreach (var (tile, _, chip) in made)
-            {
-                chip.IsChecked = PinStore.Shows(tile, here);
-                // Here, not as the chip is made: a folder's apps change without the chips being made again.
-                chip.ToolTip = tile is PinFolder folder ? $"{folder.Name}: a folder of {folder.Items.Count}" : tile.Name;
-            }
-            none.Visibility = made.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            foot.Visibility = made.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-            int count = made.Count(chip => chip.Chip.IsChecked == true);
-            state.Text = here == null
-                ? "Shows all of them, and the apps pinned later"
-                : $"Shows {count} of {made.Count}";
-            all.IsEnabled = here != null;
-        });
-        return body;
-    }
-
-    /// <summary>
     /// How many of the recent apps or files the menu shows, as a slider, next to the switch for them. The slider rests
     /// while they are switched off.
     /// </summary>
@@ -556,7 +478,7 @@ internal sealed partial class SettingsView : UserControl
             () => Settings.Current.StartMenu.Tint, value => Settings.Current.StartMenu.Tint = value,
             StartMenuTint, SettingsChange.StartMenu);
 
-        var page = NewPage("Start menu", "How the menu opens, the recent apps and files it shows, its size, its layout and its look, the apps pinned in Windows, the pinned apps on each monitor, and the list of places.");
+        var page = NewPage("Start menu", "How the menu opens, the recent apps and files it shows, its size, its layout and its look, the apps pinned in Windows, the pinned tiles and the monitors they show on, and the list of places.");
         page.Children.Add(Group("Opening"));
         page.Children.Add(Row("Open with the Windows key",
             "Only while ClearStart has taken the place of the Windows taskbar, not in a preview",
@@ -651,22 +573,21 @@ internal sealed partial class SettingsView : UserControl
         page.Children.Add(Row("Apps pinned there already",
             "Pins the apps in Windows' Start menu that are not pinned here yet, after the others", bringOver));
 
-        page.Children.Add(Group("Pinned apps on each monitor"));
+        // The pins themselves, to arrange; the board and the host keep every change they make.
+        page.Children.Add(Group("Pinned apps"));
         page.Children.Add(Row("Choose the pinned apps for each monitor",
-            "Off: the menu shows every pinned app on every monitor",
+            "Off: every monitor shows every pinned app",
             Toggle(() => StartMenu.PinsPerMonitor, value => StartMenu.PinsPerMonitor = value, SettingsChange.StartMenu)));
-        // The monitors' lines only while that is on. Each choice is the host's, which saves it.
-        var startPinsHint = Hint("A monitor shows every pinned app until one is switched off for it. From then on it " +
-            "shows the ones switched on, and the apps pinned in its own menu. A folder shows with all its apps. " +
-            "Right-clicking between the pinned apps in the menu chooses them there too.");
-        foreach (var screen in Screens())
-        {
-            var line = WideRow(MonitorTitle(screen), null, StartPinChips(screen.DeviceName));
-            _loaders.Add(() => line.Visibility = StartMenu.PinsPerMonitor ? Visibility.Visible : Visibility.Collapsed);
-            page.Children.Add(line);
-        }
-        _loaders.Add(() => startPinsHint.Visibility = StartMenu.PinsPerMonitor ? Visibility.Visible : Visibility.Collapsed);
-        page.Children.Add(startPinsHint);
+        var board = new PinBoard(_host, apply => Change(apply, SettingsChange.None));
+        _loaders.Add(board.Load);
+        page.Children.Add(WideRow("Arrange the pinned apps",
+            "Drag a tile to a new place; the others make way. Click one to change its size", board));
+        var boardHint = Hint("");
+        _loaders.Add(() => boardHint.Text = StartMenu.PinsPerMonitor
+            ? "Where the tiles sit and how big they are is the same on every monitor. A monitor leaves out the tiles " +
+              "hidden on it, and the rest close up. A folder shows or hides with all its apps."
+            : "The menu shows the tiles as they are here. With fewer across, it is narrower.");
+        page.Children.Add(boardHint);
 
         page.Children.Add(Group("Look"));
         AddLookRows(page, "Start menu", look);
@@ -984,8 +905,10 @@ internal sealed partial class SettingsView : UserControl
             Taskbar.StartButtonPictureX = x;
             Taskbar.StartButtonPictureY = y;
         }, SettingsChange.Look);
-        _loaders.Add(() => framer.Show(StartGlyph.Picture(Taskbar.StartButtonPicture), Taskbar.PictureShapeInUse,
-            Taskbar.StartButtonPictureZoom, Taskbar.StartButtonPictureX, Taskbar.StartButtonPictureY));
+        // Read only while it is the Start button's face: nothing shows it otherwise, and a large photo takes a moment.
+        _loaders.Add(() => framer.Show(
+            Taskbar.StartButtonStyle == StartButtonStyle.Picture ? StartGlyph.Picture(Taskbar.StartButtonPicture) : null,
+            Taskbar.PictureShapeInUse, Taskbar.StartButtonPictureZoom, Taskbar.StartButtonPictureX, Taskbar.StartButtonPictureY));
         var fitRow = Row("Fit", "Drag the picture to choose the part of it that shows", framer);
         page.Children.Add(fitRow);
 

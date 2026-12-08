@@ -573,6 +573,18 @@ internal static partial class SelfTest
                 errors.Add("Settings window: " + ex);
             }
 
+            // What keeps the bars answering: large pictures read small, settings pages made when they are turned to,
+            // and a wait on this thread, or a click taken late, written down. All on the self-test's own pictures
+            // and views; nothing is opened, and the wait is one it makes itself.
+            try
+            {
+                report["speed"] = await CheckSpeedAsync(host, directory, errors);
+            }
+            catch (Exception ex)
+            {
+                errors.Add("Speed: " + ex);
+            }
+
             // Taskbar, drawn along each edge and at several sizes
             try
             {
@@ -1414,6 +1426,15 @@ internal static partial class SelfTest
                     catch (Exception ex)
                     {
                         errors.Add("Start pins per monitor: " + ex);
+                    }
+                    // The settings page's board of the pinned tiles, on a page of its own.
+                    try
+                    {
+                        report["pinBoard"] = await CheckPinBoardAsync(host, directory, errors);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add("Pin board: " + ex);
                     }
                     try
                     {

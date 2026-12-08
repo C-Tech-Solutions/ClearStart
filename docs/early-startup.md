@@ -26,7 +26,7 @@ After the guard acknowledges loading, it resumes ClearStart. The DLL prevents Ex
 taskbar windows from becoming visible; the rest of Explorer remains the desktop and file manager.
 
 Explorer's `ShellDesktopSwitchEvent` signal is forwarded after ClearStart reports that its bars
-have rendered. The signal is deferred on a worker, so Explorer can still answer docking requests.
+have rendered and docked. The signal is deferred on a worker, so Explorer can still answer docking requests.
 The intended result is ClearStart's bars on the first visible desktop after sign-in. Windows boot,
 lock and sign-in screens are unchanged. This depends on Windows internals. The successful test on
 one PC does not establish that every first frame is clean on every Windows build.

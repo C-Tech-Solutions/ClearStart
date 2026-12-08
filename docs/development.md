@@ -102,9 +102,14 @@ lines says how long it was since ClearStart started and since you signed in.
    given the rest of those three seconds. One that has ClearStart's shell services start beside it
    in its first moments keeps running but no longer snaps windows with the Win+arrow keys. Log:
    `Explorer had only just started; gave it 3 s`.
-4. **The bars open.** Log: `Started in Live mode with <n> taskbar(s)`, then
-   `First frame of the bars is being drawn` and `Taskbars on screen`.
-5. **The rest follows:** network discovery, the tray, the weather and the update check, and once the bars are idle
+4. **The bars open.** They are drawn before they are docked: docking waits on Explorer, which
+   is slow while it is busy starting or moving windows out of the way, and nothing is drawn while
+   it waits. Each bar is first only placed on its edge, and once the bars are on screen they are
+   docked one at a time, each in a step of its own. Until then a maximized window can be under a
+   bar for a moment. Log: `Started in Live mode with <n> taskbar(s)`, then
+   `First frame of the bars is being drawn`, `Taskbars on screen`, a `<monitor> docking` step per
+   bar and `Taskbars docked`. The early-startup ready signal is sent once they are docked.
+5. **The rest follows**, once the bars are docked: network discovery, the tray, the weather and the update check, and once the bars are idle
    the list of apps for the start menu (`App list read`). Opening the start menu before then reads
    it on the spot. Half a minute later ClearStart starts watching for apps installed or removed
    (`Watching 2 Start menu folders and Store apps for apps installed or removed`), and the log
@@ -118,13 +123,15 @@ shell services, pin loading, the Windows taskbar positions, monitor planning, an
 content construction separately from showing/docking it. The first bars also log their content
 part by part (`<monitor> layout file`, `look`, `arrangement and Start button`,
 `size and text measuring`, `app buttons`, `tray and clock`, `network and weather`) and the
-docking inside their show (`<monitor> docking`). The host construction time includes the
-shell-service and pin times, a bar's content time includes its parts, and its show time includes
-its docking; do not add those nested measurements together. These lines help distinguish work on
+docking after the bars are drawn (`<monitor> docking`). A bar opened on its own later, for a
+display that was added, is docked as it is shown (`<monitor> show and dock`). The host construction
+time includes the shell-service and pin times and a bar's content time includes its parts; do not
+add those nested measurements together. These lines help distinguish work on
 the UI thread from waiting for Explorer. The icon reveal never gates the early-startup ready
 signal. `First frame of the bars is being drawn` splits the time from `Started in Live mode` to
 `Taskbars on screen`: the work before WPF draws the first bars, and the drawing. The first
-successful rendered batch, including a retry after displays wake, records `Taskbars on screen`.
+successful batch, including a retry after displays wake, records `Taskbars on screen` and,
+once it is docked, `Taskbars docked`.
 An empty first pin pass is sealed too, so pins added later do not join the startup reveal.
 
 `dotnet run --project tests/StartupChecks/StartupChecks.csproj -c Release` runs focused checks
@@ -136,6 +143,47 @@ controls without creating windows. It does not start ClearStart, alter startup, 
 The guard runs until ClearStart closes. Its last line, `Stopped keeping the Windows taskbar hidden`,
 says how many times Explorer showed its taskbar again during the run. Shutting down logs each step
 that takes 300 ms or more.
+
+Once the bars are up, the log also says when they were slow to answer.
+`The bars did not answer for <n> ms` is written when the thread that draws the bars and the menus
+kept anything waiting for 300 ms or more ([`src/UiWatch.cs`](../src/UiWatch.cs)): a thread of its
+own asks that thread for an answer four times a second and times the wait. A wait that began
+between two askings is written up to a quarter of a second short, so one under 550 ms can be missed.
+The line names the last
+click, key press or turn of the wheel in one of ClearStart's own windows shortly before, as the
+kind of control and the part of ClearStart it is in; never which key, or what a control said.
+`The bars were <n> ms late for: <what>` is written when a click or a turn of the wheel was taken
+300 ms or more after Windows had it: a thread with a long run of small jobs can answer the first
+question in good time and still leave a click waiting. Key presses are not timed this way: WPF
+gives a key press the time of an earlier message. A run writes 200 of these lines at most.
+`Settings window open <n> ms after it was asked for` times each new settings window up to its first
+drawing.
+
+A settings window makes each page when it is first turned to, and the Start button's picture is
+read only while it is the button's face, at no more than 512 pixels on its longer side.
+
+While any program on the PC listens for UI Automation events, WPF ends each layout pass by telling
+it what changed, and it counts a part it has not met before as changed in every way: about four
+reports a part, each a call out of the process. That was most of a second of the UI thread for a
+new settings window, and as long for a settings page turned to for the first time.
+[`src/PeerPrimer.cs`](../src/PeerPrimer.cs) spares it those reports: just before WPF looks, a new
+window's parts are listed and a part added later is given its automation peer, and the part's name
+and state are put where WPF keeps what it last reported. WPF still reports a part added later as
+added, and every later change; what a screen reader can ask for is the same. The log says
+`A program is listening for screen-reader events` the first time this is needed in a run. It uses
+four private fields of WPF's `AutomationPeer`; the self-test fails if they are gone, and then
+nothing is done and WPF reports as before.
+
+The app list is read on a thread of the library's own, but Windows runs each call on its object for
+the apps folder on the thread that object was made on. The library makes it on the thread that asks
+for the list, which is the UI thread, so the read of the whole folder ran there after all: over half
+a second, moments after the bars came up. `AppCatalog.Load` has the object made on another thread
+first.
+
+Windows takes about half a second to answer when it is asked for one of its settings pages
+(`ms-settings:`). That wait is left on the UI thread: measured, the bars go on drawing and take
+clicks and turns of the wheel within 50 ms all the while, and the page comes to the front no sooner
+when it is asked for from another thread.
 
 The installer and optional native startup builds are published ReadyToRun, compiled ahead of
 time, so less code needs compiling while they start. A `dotnet build` is not. Network discovery
