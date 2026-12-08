@@ -20,11 +20,15 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
     private bool _sideBar;
     private double _size;
     private bool _startMenuVisible;
+    private bool _closed;
 
     /// <param name="size">Thickness: the height of a top or bottom bar, the width of a side bar.</param>
-    public TaskbarWindow(ShellHost host, AppBarScreen screen, AppBarEdge edge, double size)
+    /// <param name="dockLater">The bar is only placed on its edge when it opens, without asking Explorer for room, and
+    /// is docked by <see cref="Dock"/>. Docking waits on Explorer, which is slow while it is busy starting or moving
+    /// windows out of the way, and nothing is drawn while it waits: the bars are drawn first this way.</param>
+    public TaskbarWindow(ShellHost host, AppBarScreen screen, AppBarEdge edge, double size, bool dockLater = false)
         : base(host.Shell.AppBarManager, host.Shell.ExplorerHelper, host.Shell.FullScreenHelper, screen,
-            edge, AppBarMode.Normal, size)
+            edge, dockLater ? AppBarMode.None : AppBarMode.Normal, size)
     {
         _host = host;
         _sideBar = edge is AppBarEdge.Left or AppBarEdge.Right;
@@ -37,7 +41,11 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
         Background = Brushes.Transparent;
 
         _view = CreateView(edge, size);
-        Closed += (_, _) => _view.Detach();
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _view.Detach();
+        };
     }
 
     public string Device => Screen.DeviceName;
@@ -98,8 +106,26 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
 
     string IRoomBar.Name => TaskbarSettings.MonitorKey(Device);
 
-    // While the user drags the bar's edge it is docked only when they let go, so its room is not looked at then.
-    public bool HasRoom => DeferWorkArea || HasItsRoom();
+    /// <summary>False while a bar opened to be docked later waits for <see cref="Dock"/>.</summary>
+    public bool Docked => AppBarMode == AppBarMode.Normal;
+
+    /// <summary>
+    /// Docks a bar that was opened to be docked later: Explorer gives it its strip of the monitor, and windows move
+    /// out of its way. The base class does it when the bar's mode changes, as it would have done when the bar opened.
+    /// </summary>
+    public void Dock()
+    {
+        if (Docked || _closed || IsClosing || AllowClose || Handle == IntPtr.Zero) return;
+        // Timed for the first bars only, the ones waited for at sign-in (see TaskbarView).
+        string? timing = _host.Mode != HostMode.SelfTest && !_host.HasRenderedBars ? TaskbarSettings.MonitorKey(Device) : null;
+        long step = StartTiming.BeginStep();
+        AppBarMode = AppBarMode.Normal;
+        StartTiming.Lap(timing, "docking", step);
+    }
+
+    // While the user drags the bar's edge it is docked only when they let go, so its room is not looked at then. A bar
+    // that is still to be docked has no room to look at yet.
+    public bool HasRoom => DeferWorkArea || !Docked || HasItsRoom();
 
     /// <summary>
     /// Docks the bar again where it is. A monitor that wakes from sleep can come back with all of its area given to
@@ -111,7 +137,7 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
     /// </summary>
     public void Redock()
     {
-        if (DeferWorkArea) return;
+        if (DeferWorkArea || !Docked) return;
         UpdatePosition();
         if (HasItsRoom() || !Native.GetWindowRect(Handle, out var rect)) return;
 
@@ -140,6 +166,8 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
     /// </summary>
     public void DockAgain()
     {
+        // A bar still to be docked is docked in its turn, by the new Explorer.
+        if (!Docked) return;
         // Taken off ClearStart's own list first: while the bar is on it, registering it again does nothing.
         // Explorer is told to forget a bar it does not know, which it ignores.
         UnregisterAppBar();
@@ -210,9 +238,12 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
     protected override void OnSourceInitialized(object sender, EventArgs e)
     {
         // Timed for the first bars only, the ones waited for at sign-in (see TaskbarView).
-        string? timing = _host.Mode != HostMode.SelfTest && !_host.HasRenderedBars ? TaskbarSettings.MonitorKey(Device) : null;
+        // A bar docked later is timed in Dock.
+        string? timing = _host.Mode != HostMode.SelfTest && !_host.HasRenderedBars && Docked
+            ? TaskbarSettings.MonitorKey(Device)
+            : null;
         long step = StartTiming.BeginStep();
-        // Places the window and docks it: Windows works out every monitor's work area again.
+        // Places the window and, unless it is docked later, docks it: Windows works out every monitor's work area again.
         base.OnSourceInitialized(sender, e);
         StartTiming.Lap(timing, "docking", step);
         try
