@@ -321,17 +321,7 @@ internal static class StartGlyph
             BitmapSource picture;
             using (var stream = File.OpenRead(file))
             {
-                var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                // An icon file holds the same picture at several sizes: take the largest.
-                picture = decoder.Frames.OrderByDescending(frame => frame.PixelWidth).First();
-            }
-
-            const int most = 512;
-            int longest = Math.Max(picture.PixelWidth, picture.PixelHeight);
-            if (longest > most)
-            {
-                double scale = (double)most / longest;
-                picture = new WriteableBitmap(new TransformedBitmap(picture, new ScaleTransform(scale, scale)));
+                picture = Read(stream);
             }
             picture.Freeze();
             Pictures[file] = (stamp, picture);
@@ -344,5 +334,51 @@ internal static class StartGlyph
             Pictures[file] = (stamp, null);
             return null;
         }
+    }
+
+    // The longest side a picture is kept at.
+    private const int MostPixels = 512;
+
+    /// <summary>
+    /// Reads a picture at no more than <see cref="MostPixels"/> on its longest side. A photo straight from a phone
+    /// can be a hundred times that, and reading all of it only to shrink it takes seconds and hundreds of megabytes
+    /// on the thread that draws the bars. So the size is read first, and a large picture is read small to begin with.
+    /// </summary>
+    private static BitmapSource Read(Stream stream)
+    {
+        // Only how large each picture in the file is: nothing of the pictures themselves is read for this.
+        var sizes = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+        // An icon file holds the same picture at several sizes: take the largest.
+        int index = 0;
+        for (int i = 1; i < sizes.Frames.Count; i++)
+        {
+            if (sizes.Frames[i].PixelWidth > sizes.Frames[index].PixelWidth) index = i;
+        }
+        int width = sizes.Frames[index].PixelWidth;
+        int height = sizes.Frames[index].PixelHeight;
+        int longest = Math.Max(width, height);
+
+        stream.Position = 0;
+        if (longest > MostPixels && sizes.Frames.Count == 1)
+        {
+            var small = new BitmapImage();
+            small.BeginInit();
+            small.CacheOption = BitmapCacheOption.OnLoad;
+            // One side is enough: the other follows from the picture's own proportions.
+            if (width >= height) small.DecodePixelWidth = MostPixels;
+            else small.DecodePixelHeight = MostPixels;
+            small.StreamSource = stream;
+            small.EndInit();
+            return small;
+        }
+
+        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+        BitmapSource picture = decoder.Frames[index];
+        if (longest > MostPixels)
+        {
+            double scale = (double)MostPixels / longest;
+            picture = new WriteableBitmap(new TransformedBitmap(picture, new ScaleTransform(scale, scale)));
+        }
+        return picture;
     }
 }

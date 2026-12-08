@@ -137,6 +137,21 @@ The guard runs until ClearStart closes. Its last line, `Stopped keeping the Wind
 says how many times Explorer showed its taskbar again during the run. Shutting down logs each step
 that takes 300 ms or more.
 
+Once the bars are up, the log also says when they were slow to answer.
+`The bars did not answer for <n> ms` is written when the thread that draws the bars and the menus
+kept anything waiting for 300 ms or more ([`src/UiWatch.cs`](../src/UiWatch.cs)): a thread of its
+own asks that thread for an answer four times a second and times the wait. The line names the last
+click, key press or turn of the wheel in one of ClearStart's own windows shortly before, as the
+kind of control and the part of ClearStart it is in; never which key, or what a control said. A run
+writes 200 of these lines at most. `Settings window open <n> ms after it was asked for` times each
+new settings window up to its first drawing.
+
+A settings window makes each page when it is first turned to, and the Start button's picture is
+read only while it is the button's face, at no more than 512 pixels on its longer side. Windows
+takes half a second or more to answer when it is asked for one of its settings pages
+(`ms-settings:`), so those, and whatever else is opened without a use for the answer, are asked
+for on a thread of their own (`Launcher.Start`).
+
 The installer and optional native startup builds are published ReadyToRun, compiled ahead of
 time, so less code needs compiling while they start. A `dotnet build` is not. Network discovery
 runs off the UI thread after the bars render; the network glyph updates when the result arrives.

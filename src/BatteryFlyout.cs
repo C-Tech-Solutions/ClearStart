@@ -138,7 +138,7 @@ internal static class BatteryFlyout
         settings.Click += (_, _) => Ui.Safe(() =>
         {
             Close();
-            Launcher.Run(PowerSettings);
+            Launcher.Start(PowerSettings);
         }, "Power settings");
         column.Children.Add(settings);
 

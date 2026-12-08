@@ -220,7 +220,7 @@ internal sealed class UpdateService : IDisposable
     public bool CanStartInstall => Latest != null && State is UpdateState.Idle or UpdateState.Ready or UpdateState.Downloading;
 
     /// <summary>Opens the newer version's release notes, or the list of releases.</summary>
-    public void OpenReleasePage() => Ui.Safe(() => Launcher.Run(Latest?.Page ?? ReleasesPage), "Release notes");
+    public void OpenReleasePage() => Ui.Safe(() => Launcher.Start(Latest?.Page ?? ReleasesPage), "Release notes");
 
     /// <summary>Either switch was thrown: start what the new settings call for.</summary>
     public void SettingsChanged()

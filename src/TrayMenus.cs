@@ -19,31 +19,31 @@ internal static class TrayMenus
             formats.AddRange(spatial.Formats.Select(f => new MenuEntry(f.Name, () => SwitchSpatial(f), Checked: f.IsActive)));
             formats.Add(new MenuEntry(null, null));
         }
-        formats.Add(new MenuEntry("More spatial sound options…", () => Launcher.Run(OutputSettings)));
+        formats.Add(new MenuEntry("More spatial sound options…", () => Launcher.Start(OutputSettings)));
 
         return new List<MenuEntry>
         {
-            new("Open Sound settings", () => Launcher.Run("ms-settings:sound")),
+            new("Open Sound settings", () => Launcher.Start("ms-settings:sound")),
             new("Open Volume mixer", OpenVolumeMixer),
             new("Output device", null, Children: outputs),
             new(spatial == null ? "Spatial sound" : $"Spatial sound ({spatial.ActiveName})", null, Children: formats),
-            new("Sounds", () => Launcher.Run("rundll32.exe", "shell32.dll,Control_RunDLL mmsys.cpl,,2")),
+            new("Sounds", () => Launcher.Start("rundll32.exe", "shell32.dll,Control_RunDLL mmsys.cpl,,2")),
             new("Troubleshoot sound problems", Troubleshoot),
         };
     }
 
     public static List<MenuEntry> Network() => new()
     {
-        new("Open Network & Internet settings", () => Launcher.Run("ms-settings:network")),
-        new("Network connections", () => Launcher.Run("ncpa.cpl")),
+        new("Open Network & Internet settings", () => Launcher.Start("ms-settings:network")),
+        new("Network connections", () => Launcher.Start("ncpa.cpl")),
     };
 
     public static List<MenuEntry> Battery()
     {
-        var entries = new List<MenuEntry> { new("Open Power & battery settings", () => Launcher.Run("ms-settings:powersleep")) };
+        var entries = new List<MenuEntry> { new("Open Power & battery settings", () => Launcher.Start("ms-settings:powersleep")) };
         // The Control Panel pages, where this Windows still has them.
-        if (InSystemFolder("powercfg.cpl") is { } options) entries.Add(new("Power Options", () => Launcher.Run(options)));
-        if (InSystemFolder("mblctr.exe") is { } mobility) entries.Add(new("Windows Mobility Center", () => Launcher.Run(mobility)));
+        if (InSystemFolder("powercfg.cpl") is { } options) entries.Add(new("Power Options", () => Launcher.Start(options)));
+        if (InSystemFolder("mblctr.exe") is { } mobility) entries.Add(new("Windows Mobility Center", () => Launcher.Start(mobility)));
         return entries;
     }
 
@@ -57,7 +57,7 @@ internal static class TrayMenus
         else
         {
             // Windows said no; its own page can still do it.
-            Launcher.Run("ms-settings:sound");
+            Launcher.Start("ms-settings:sound");
         }
     }
 
@@ -73,7 +73,7 @@ internal static class TrayMenus
             else
             {
                 // Windows keeps this switch to itself for some formats; its own page has it.
-                Launcher.Run(OutputSettings);
+                Launcher.Start(OutputSettings);
             }
         }
         catch (Exception ex)
@@ -85,8 +85,8 @@ internal static class TrayMenus
     /// <summary>The classic mixer with one slider per app; the Settings page if Windows no longer has it.</summary>
     private static void OpenVolumeMixer()
     {
-        if (InSystemFolder("SndVol.exe") is { } mixer) Launcher.Run(mixer);
-        else Launcher.Run("ms-settings:apps-volume");
+        if (InSystemFolder("SndVol.exe") is { } mixer) Launcher.Start(mixer);
+        else Launcher.Start("ms-settings:apps-volume");
     }
 
     /// <summary>
@@ -95,8 +95,8 @@ internal static class TrayMenus
     /// </summary>
     private static void Troubleshoot()
     {
-        if (InSystemFolder("msdt.exe") is { } tool) Launcher.Run(tool, "/id AudioPlaybackDiagnostic");
-        else Launcher.Run("ms-settings:troubleshoot");
+        if (InSystemFolder("msdt.exe") is { } tool) Launcher.Start(tool, "/id AudioPlaybackDiagnostic");
+        else Launcher.Start("ms-settings:troubleshoot");
     }
 
     private static string? InSystemFolder(string program)

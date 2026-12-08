@@ -825,7 +825,7 @@ public partial class StartMenuView : UserControl
         {
             string command = _query;
             _close();
-            Launcher.Run(command, elevated: elevated);
+            Launcher.Start(command, elevated: elevated);
         }
     }
 
@@ -857,7 +857,7 @@ public partial class StartMenuView : UserControl
                 break;
             case WindowsFeature feature:
                 // A settings page is not a program, and cannot run as administrator.
-                Launcher.Run(feature.Target, elevated: elevated && feature.CanElevate);
+                Launcher.Start(feature.Target, elevated: elevated && feature.CanElevate);
                 break;
             case FileResult file:
                 IntPtr screen = PresentationSource.FromVisual(this) is HwndSource window
@@ -1658,7 +1658,7 @@ public partial class StartMenuView : UserControl
 
     private void User_Click(object sender, RoutedEventArgs e)
     {
-        Launcher.Run("ms-settings:yourinfo");
+        Launcher.Start("ms-settings:yourinfo");
         _close();
     }
 
@@ -1777,7 +1777,7 @@ public partial class StartMenuView : UserControl
         if ((sender as FrameworkElement)?.DataContext is not PlaceEntry place) return;
         if (string.IsNullOrWhiteSpace(place.Target) || place.IsDivider) return;
         _close();
-        Launcher.Run(place.Target);
+        Launcher.Start(place.Target);
     }
 
     private void Place_RightClick(object sender, MouseButtonEventArgs e)
@@ -1805,7 +1805,7 @@ public partial class StartMenuView : UserControl
         var entries = new List<(string? Header, Action? Action)>();
         if (!place.IsDivider && !string.IsNullOrWhiteSpace(place.Target))
         {
-            entries.Add(("Open", () => { _close(); Launcher.Run(place.Target); }));
+            entries.Add(("Open", () => { _close(); Launcher.Start(place.Target); }));
             if (Launcher.HasProperties(place.Target))
             {
                 entries.Add(("Properties", () => { Launcher.ShowProperties(place.Target); _close(); }));
@@ -1838,7 +1838,7 @@ public partial class StartMenuView : UserControl
     private void OpenWindowsSettings()
     {
         _close();
-        Launcher.Run("ms-settings:");
+        Launcher.Start("ms-settings:");
     }
 
     private void Power_Click(object sender, RoutedEventArgs e) => Ui.ShowMenu(PowerButton,
