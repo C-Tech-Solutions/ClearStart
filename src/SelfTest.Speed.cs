@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -12,8 +13,9 @@ internal static partial class SelfTest
     /// <summary>
     /// What keeps the bars answering. A large picture comes back small and still the right way round; a settings page
     /// made when it is turned to looks the same as one the window opened on; and a wait on this thread is written down
-    /// with what was clicked before it, as is a click taken late. The pictures are the self-test's own, in its folder,
-    /// and the wait is one it makes itself.
+    /// with what was clicked before it, as is a click taken late. A part that is merely new is marked as reported
+    /// to screen readers, and a later change to it is left for WPF to report. The pictures are the self-test's own, in
+    /// its folder, and the wait is one it makes itself.
     /// </summary>
     private static async Task<object> CheckSpeedAsync(ShellHost host, string directory, List<string> errors)
     {
@@ -103,6 +105,66 @@ internal static partial class SelfTest
             int differ = PixelsThatDiffer(direct, late);
             found[$"{name}PixelsThatDiffer"] = differ;
             if (differ != 0) errors.Add($"Speed: the {page} settings page turned to differs from the one opened on in {differ} pixel(s)");
+        }
+
+        // ---- Parts that are merely new, marked as reported to screen readers ahead of WPF's own look.
+        if (!PeerPrimer.CanWork)
+        {
+            errors.Add("Speed: this WPF no longer keeps what it last reported for a part where PeerPrimer looks for it");
+        }
+        else
+        {
+            var words = new Button { Content = "First words" };
+            var grey = new CheckBox { Content = "Greyed", IsEnabled = false };
+            var stack = new StackPanel { Children = { words, grey } };
+            var box = new GroupBox { Header = "Box", Content = stack };
+            void Lay()
+            {
+                box.Measure(new Size(400, 300));
+                box.Arrange(new Rect(0, 0, 400, 300));
+                box.UpdateLayout();
+            }
+            Lay();
+            // A window seen for the first time: every part gets its peer, and its name and state are noted.
+            var top = UIElementAutomationPeer.CreatePeerForElement(box);
+            PeerPrimer.List(top, 0);
+            var wordsPeer = UIElementAutomationPeer.FromElement(words);
+            var greyPeer = UIElementAutomationPeer.FromElement(grey);
+            if (wordsPeer == null || greyPeer == null)
+            {
+                errors.Add("Speed: listing a new window's parts did not give each of them a peer");
+            }
+            else
+            {
+                if (PeerPrimer.Recorded(wordsPeer) != ("First words", true) || PeerPrimer.Recorded(greyPeer) != ("Greyed", false))
+                    errors.Add($"Speed: a new part was noted as {PeerPrimer.Recorded(wordsPeer)} and {PeerPrimer.Recorded(greyPeer)}");
+
+                // A later change is not noted here: WPF finds it against what was noted, and reports it.
+                words.Content = "Other words";
+                grey.IsEnabled = true;
+                Lay();
+                if (PeerPrimer.Recorded(wordsPeer).Name != "First words" || wordsPeer.GetName() != "Other words"
+                    || PeerPrimer.Recorded(greyPeer).Enabled || !greyPeer.IsEnabled())
+                    errors.Add("Speed: a later change to a part was hidden from WPF's report of it");
+
+                // A part added later gets its peer and its values; the list it will be added to is left for WPF,
+                // which reports the part as added when it finds the list changed.
+                int listed = top.GetChildren()?.Count ?? 0;
+                var late = new Button { Content = "Late" };
+                stack.Children.Add(late);
+                Lay();
+                using (var primer = new PeerPrimer(_ => { }))
+                {
+                    primer.Prime(box);
+                }
+                var latePeer = UIElementAutomationPeer.FromElement(late);
+                int after = top.GetChildren()?.Count ?? 0;
+                found["newParts"] = new { listed, after, late = latePeer == null ? "no peer" : PeerPrimer.Recorded(latePeer).ToString() };
+                if (latePeer == null || PeerPrimer.Recorded(latePeer) != ("Late", true))
+                    errors.Add("Speed: a part added later was not given a peer with its name and state noted");
+                if (listed == 0 || after != listed)
+                    errors.Add($"Speed: the list a part was added to went from {listed} to {after} before WPF could report it");
+            }
         }
 
         // ---- A wait on this thread, written down with what was clicked before it, and a click that was taken late.

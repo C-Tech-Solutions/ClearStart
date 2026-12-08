@@ -83,6 +83,8 @@ internal sealed class ShellHost : IDisposable
     private SettingsWindow? _settingsWindow;
     // Writes it in the log when this thread kept the bars from answering (see UiWatch).
     private UiWatch? _uiWatch;
+    // Spares this thread WPF's reports about parts that are merely new (see PeerPrimer).
+    private readonly PeerPrimer _peerPrimer;
     // A change from the settings window that needs the bars reopened, once the changes stop coming.
     private bool _rebuildPending;
     private WinKeyHook? _winKey;
@@ -106,6 +108,8 @@ internal sealed class ShellHost : IDisposable
         Updates = new UpdateService(mode);
 
         AttachShellLog(logDirectory ?? Log.DefaultDirectory);
+        // Before the first window: it has to see each part before WPF's walk does.
+        _peerPrimer = new PeerPrimer();
 
         var config = ShellManager.DefaultShellConfig;
         config.EnableTasksService = true;
@@ -2010,6 +2014,7 @@ internal sealed class ShellHost : IDisposable
             _trayTimer.Stop();
             _menuAfterSettings?.Stop();
             _uiWatch?.Dispose();
+            _peerPrimer.Dispose();
             StopWatchingExplorer();
             SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             Settings.Changed -= OnSettingsChanged;

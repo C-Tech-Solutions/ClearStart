@@ -143,15 +143,27 @@ kept anything waiting for 300 ms or more ([`src/UiWatch.cs`](../src/UiWatch.cs))
 own asks that thread for an answer four times a second and times the wait. The line names the last
 click, key press or turn of the wheel in one of ClearStart's own windows shortly before, as the
 kind of control and the part of ClearStart it is in; never which key, or what a control said.
-`The bars were <n> ms late for: <what>` is written when a click, a key press or a turn of the wheel
-was taken 300 ms or more after Windows had it: a thread with a long run of small jobs can answer
-the first question in good time and still leave a click waiting. A run writes 200 of these lines at
-most.
+`The bars were <n> ms late for: <what>` is written when a click or a turn of the wheel was taken
+300 ms or more after Windows had it: a thread with a long run of small jobs can answer the first
+question in good time and still leave a click waiting. Key presses are not timed this way: WPF
+gives a key press the time of an earlier message. A run writes 200 of these lines at most.
 `Settings window open <n> ms after it was asked for` times each new settings window up to its first
 drawing.
 
 A settings window makes each page when it is first turned to, and the Start button's picture is
 read only while it is the button's face, at no more than 512 pixels on its longer side.
+
+While any program on the PC listens for UI Automation events, WPF ends each layout pass by telling
+it what changed, and it counts a part it has not met before as changed in every way: about four
+reports a part, each a call out of the process. That was most of a second of the UI thread for a
+new settings window, and as long for a settings page turned to for the first time.
+[`src/PeerPrimer.cs`](../src/PeerPrimer.cs) spares it those reports: just before WPF looks, a new
+window's parts are listed and a part added later is given its automation peer, and the part's name
+and state are put where WPF keeps what it last reported. WPF still reports a part added later as
+added, and every later change; what a screen reader can ask for is the same. The log says
+`A program is listening for screen-reader events` the first time this is needed in a run. It uses
+four private fields of WPF's `AutomationPeer`; the self-test fails if they are gone, and then
+nothing is done and WPF reports as before.
 
 Windows takes about half a second to answer when it is asked for one of its settings pages
 (`ms-settings:`). That wait is left on the UI thread: measured, the bars go on drawing and take

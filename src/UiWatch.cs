@@ -15,8 +15,8 @@ namespace ClearStart;
 /// next to nothing, and nothing is written while the answers come quickly.
 ///
 /// A thread with a long run of small jobs can answer that question in good time and still leave a click waiting.
-/// So each click, key press and turn of the wheel is also timed from when Windows had it to when this thread took
-/// it.
+/// So each click and turn of the wheel is also timed from when Windows had it to when this thread took it. A key
+/// press is not: WPF gives it the time of an earlier message, which made every key press after a pause look late.
 /// </summary>
 internal sealed class UiWatch : IDisposable
 {
@@ -120,14 +120,15 @@ internal sealed class UiWatch : IDisposable
         // This early the event has not been given its source yet: it goes to what the mouse or the keyboard is on.
         object? target = input.Source ?? input.Device?.Target;
         Saw(what, target);
-        // Its time is when Windows had it, on the clock that counts milliseconds since Windows started.
-        Late(what, target, unchecked(Environment.TickCount - input.Timestamp));
+        // The mouse's time is when Windows had it, on the clock that counts milliseconds since Windows started.
+        // A key press does not carry its own (see above), so it is not timed.
+        if (input is MouseEventArgs) Late(what, target, unchecked(Environment.TickCount - input.Timestamp));
     }
 
     /// <summary>Something was done to one of ClearStart's windows just now.</summary>
     internal void Saw(string what, object? target) => _last = new Input(Now(), what + Where(target));
 
-    /// <summary>Something done to one of ClearStart's windows was taken this many milliseconds after it was done.</summary>
+    /// <summary>A click or a turn of the wheel was taken this many milliseconds after it was made.</summary>
     internal void Late(string what, object? target, int milliseconds)
     {
         if (milliseconds < _worth.TotalMilliseconds || milliseconds > LongestLate.TotalMilliseconds || _stop.IsSet) return;
