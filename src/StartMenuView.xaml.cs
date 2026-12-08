@@ -203,6 +203,11 @@ public partial class StartMenuView : UserControl
         LayOut(width);
         // How many go across at most, which a tile moved or made bigger stays within.
         if (PinGrid is { } whole) _host.Pins.Columns = whole.Columns;
+        // And how many rows show at the tallest, which the board of tiles on the settings page shows too.
+        if (PinScroller.ActualHeight > 0)
+        {
+            _host.Pins.Rows = Math.Max(1, (int)Math.Floor((PinScroller.ActualHeight + 0.5) / (TileGrid.CellHeight * _pinScale)));
+        }
         double across = width;
         if (PinGrid is { UsedColumns: > 0 } grid && grid.Columns > grid.UsedColumns)
         {

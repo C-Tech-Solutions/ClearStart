@@ -436,6 +436,18 @@ internal sealed class PinStore
         Put(tile, at);
     }
 
+    /// <summary>
+    /// Gives tiles from before they had spots the ones a monitor shows them at, as <see cref="EnsurePlaced"/> does for the
+    /// one the menu was last on: those shown there (<paramref name="shown"/>, as <see cref="Shows"/> takes it) in order,
+    /// then the others after them. For the board in Settings, so a change made there lands where the board showed it.
+    /// </summary>
+    internal void PlaceAsShown(HashSet<string>? shown)
+    {
+        if (_start.All(tile => tile.Spot != null)) return;
+        EnsurePlaced(tile => Shows(tile, shown));
+        PersistStart();
+    }
+
     /// <summary>To the top left of the tiles, the others making way.</summary>
     public void MoveToFront(IStartTile tile) => PlaceAt(tile, default);
 
@@ -588,6 +600,12 @@ internal sealed class PinStore
     /// </summary>
     internal int Columns { get; set; } = 4;
 
+    /// <summary>
+    /// How many rows of tiles the start menu shows at its tallest without scrolling, as the menu last found: the board of
+    /// tiles on the settings page shows that many at least.
+    /// </summary>
+    internal int Rows { get; set; } = 5;
+
     private IEnumerable<IStartTile> Placed() => _start.Where(tile => tile.Spot != null);
 
     /// <summary>
@@ -595,13 +613,13 @@ internal sealed class PinStore
     /// those shown on the monitor the menu was last on, so nothing there moves, then the ones hidden there after them.
     /// A tile without one among placed tiles gets the first free spot after the last of them.
     /// </summary>
-    private void EnsurePlaced()
+    private void EnsurePlaced(Func<IStartTile, bool>? shownHere = null)
     {
         var tiles = _start.ToList();
         if (tiles.All(tile => tile.Spot != null)) return;
         if (tiles.All(tile => tile.Spot == null))
         {
-            var shown = tiles.Where(tile => tile.ShownInMenu).ToList();
+            var shown = tiles.Where(shownHere ?? (tile => tile.ShownInMenu)).ToList();
             var places = TileGrid.Place(shown.Select(tile => tile.Size).ToList(), Math.Max(2, Columns));
             for (int i = 0; i < shown.Count; i++) shown[i].Spot = TileGrid.ShownSpot(places[i]);
         }
