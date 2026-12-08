@@ -140,7 +140,9 @@ that takes 300 ms or more.
 Once the bars are up, the log also says when they were slow to answer.
 `The bars did not answer for <n> ms` is written when the thread that draws the bars and the menus
 kept anything waiting for 300 ms or more ([`src/UiWatch.cs`](../src/UiWatch.cs)): a thread of its
-own asks that thread for an answer four times a second and times the wait. The line names the last
+own asks that thread for an answer four times a second and times the wait. A wait that began
+between two askings is written up to a quarter of a second short, so one under 550 ms can be missed.
+The line names the last
 click, key press or turn of the wheel in one of ClearStart's own windows shortly before, as the
 kind of control and the part of ClearStart it is in; never which key, or what a control said.
 `The bars were <n> ms late for: <what>` is written when a click or a turn of the wheel was taken

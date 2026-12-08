@@ -13,7 +13,8 @@ namespace ClearStart;
 /// what was last clicked: a freeze somebody saw can then be found by its time, and its cause looked for.
 ///
 /// A thread of its own asks the UI thread for an answer a few times a second and times the wait. The asking costs
-/// next to nothing, and nothing is written while the answers come quickly.
+/// next to nothing, and nothing is written while the answers come quickly. The wait is timed from the asking, so
+/// one that began between two askings is written up to a quarter of a second short, or not at all.
 ///
 /// A thread with a long run of small jobs can answer that question in good time and still leave a click waiting.
 /// So each click and turn of the wheel is also timed from when Windows had it to when this thread took it. A key
@@ -37,8 +38,13 @@ internal sealed class UiWatch : IDisposable
     private readonly TimeSpan _worth;
     private readonly Action<string> _report;
     private readonly ManualResetEventSlim _stop = new();
+    private readonly Action _answer;
     private volatile Input? _last;
     private int _reports;
+
+    // Noted by the UI thread as it answers, and read here once the answer is back.
+    private TimeSpan _answered;
+    private Input? _lastAtAnswer;
 
     private sealed record Input(TimeSpan At, string What);
 
@@ -50,6 +56,7 @@ internal sealed class UiWatch : IDisposable
         _dispatcher = dispatcher;
         _worth = worth;
         _report = report ?? Log.Info;
+        _answer = Answer;
         InputManager.Current.PreProcessInput += OnInput;
         new Thread(Watch) { IsBackground = true, Name = "ClearStart UI watch" }.Start();
     }
@@ -65,7 +72,7 @@ internal sealed class UiWatch : IDisposable
             try
             {
                 if (_dispatcher.HasShutdownStarted) return;
-                _dispatcher.Invoke(static () => { }, DispatcherPriority.Send);
+                _dispatcher.Invoke(_answer, DispatcherPriority.Send);
             }
             catch
             {
@@ -73,17 +80,28 @@ internal sealed class UiWatch : IDisposable
                 return;
             }
 
-            var answered = Now();
+            var answered = _answered;
             var waited = answered - asked;
             if (waited < _worth || _stop.IsSet) continue;
 
             string line = $"The bars did not answer for {waited.TotalMilliseconds:0} ms";
-            if (_last is { } input && answered - input.At is var ago && ago <= waited + JustBefore)
+            if (_lastAtAnswer is { } input && answered - input.At is var ago && ago <= waited + JustBefore)
             {
                 line += $"; {input.What}, {ago.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s before they answered again";
             }
             Write(line);
         }
+    }
+
+    /// <summary>
+    /// The UI thread's answer. It notes the time and the last click itself. This thread may be kept from running
+    /// for a while after the answer, and that is no wait of the UI thread's; and a click the UI thread takes
+    /// after it has answered did not come before the wait.
+    /// </summary>
+    private void Answer()
+    {
+        _answered = Now();
+        _lastAtAnswer = _last;
     }
 
     /// <summary>Writes a line down, unless this run has had its share of them.</summary>
