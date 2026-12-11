@@ -539,6 +539,9 @@ public partial class TaskbarView : UserControl
     /// </summary>
     internal void ClockChanged()
     {
+        // .NET keeps the time zone it first read. Windows says the clock was set when the time zone is changed too,
+        // and without this the time shown, and the times in the log, would stay in the old zone until a restart.
+        TimeZoneInfo.ClearCachedData();
         if (_showClock) UpdateClock();
     }
 
