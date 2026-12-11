@@ -49,7 +49,7 @@
     <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
   </ItemGroup>
 
-  <!-- .NET lets about five eighths of the processor's largest cache fill with dead objects before it collects them:
+  <!-- .NET lets about half of the processor's largest cache fill with dead objects before it collects them:
        48 MB on a processor with a 96 MB cache, 6 MB on one with 12 MB. This caps it at 6 MB (the value is in bytes). -->
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="6291456" />
