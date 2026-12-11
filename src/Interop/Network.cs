@@ -64,15 +64,25 @@ internal sealed record NetworkState(NetworkKind Kind, bool Internet, string Name
 /// </summary>
 internal sealed class NetworkWatcher : IDisposable
 {
+    /// <summary>How often to look again on Wi-Fi: Windows does not announce a change in signal strength.</summary>
+    private static readonly TimeSpan OnWiFi = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// How often to look again otherwise. Windows announces everything else that is shown, so this is only in case
+    /// an announcement is missed. Each look starts threads that have gone by the next, so it is not done more often.
+    /// </summary>
+    private static readonly TimeSpan Otherwise = TimeSpan.FromMinutes(5);
+
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer _timer;
+    private bool _announced;
     private bool _started;
     private bool _disposed;
     private bool _reading;
 
     public NetworkWatcher()
     {
-        _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(30) };
+        _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = OnWiFi };
         _timer.Tick += (_, _) => ReadSoon();
     }
 
@@ -88,11 +98,13 @@ internal sealed class NetworkWatcher : IDisposable
         try
         {
             Connectivity.NetworkInformation.NetworkStatusChanged += OnStatusChanged;
+            _announced = true;
         }
         catch (Exception ex)
         {
             Log.Warn("Network changes will only be noticed by the timer: " + ex.Message);
         }
+        SetPace();
         _timer.Start();
         ReadSoon();
     }
@@ -143,8 +155,16 @@ internal sealed class NetworkWatcher : IDisposable
     {
         if (state == State) return;
         State = state;
+        SetPace();
         Log.Info("Network: " + state.Description);
         Changed?.Invoke();
+    }
+
+    /// <summary>The short time between looks only where the timer is all there is: on Wi-Fi, or with no announcements.</summary>
+    private void SetPace()
+    {
+        var pace = !_announced || State.Kind == NetworkKind.WiFi ? OnWiFi : Otherwise;
+        if (_timer.Interval != pace) _timer.Interval = pace;
     }
 
     private static NetworkState Read()
