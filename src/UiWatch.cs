@@ -16,6 +16,10 @@ namespace ClearStart;
 /// next to nothing, and nothing is written while the answers come quickly. The wait is timed from the asking, so
 /// one that began between two askings is written up to a quarter of a second short, or not at all.
 ///
+/// While an answer is late, the asking thread looks at what the UI thread says it is doing (see
+/// <see cref="UiStep"/>) and at what Windows says it is waiting for (see <see cref="WaitChain"/>), a few times a
+/// second, and adds what it saw to the line: a wait for Explorer can then be told from work of ClearStart's own.
+///
 /// A thread with a long run of small jobs can answer that question in good time and still leave a click waiting.
 /// So each click and turn of the wheel is also timed from when Windows had it to when this thread took it. A key
 /// press is not: WPF gives it the time of an earlier message, which made every key press after a pause look late.
@@ -34,7 +38,11 @@ internal sealed class UiWatch : IDisposable
     // A click cannot have waited longer than this to be taken: a time further off is a clock that cannot be compared.
     private static readonly TimeSpan LongestLate = TimeSpan.FromMinutes(1);
 
+    // No more kinds of thing seen during one wait than this are written down: the line has to stay a line.
+    private const int MostSeen = 6;
+
     private readonly Dispatcher _dispatcher;
+    private readonly uint _thread;
     private readonly TimeSpan _worth;
     private readonly Action<string> _report;
     // No spinning: this wait runs its full time four times a second for as long as the bars are up, and by default
@@ -56,6 +64,7 @@ internal sealed class UiWatch : IDisposable
     public UiWatch(Dispatcher dispatcher, TimeSpan worth, Action<string>? report = null)
     {
         _dispatcher = dispatcher;
+        _thread = WaitChain.CurrentThread();
         _worth = worth;
         _report = report ?? Log.Info;
         _answer = Answer;
@@ -71,10 +80,15 @@ internal sealed class UiWatch : IDisposable
         while (!_stop.Wait(Every))
         {
             var asked = Now();
+            string? meanwhile = null;
             try
             {
                 if (_dispatcher.HasShutdownStarted) return;
-                _dispatcher.Invoke(_answer, DispatcherPriority.Send);
+                var answer = _dispatcher.BeginInvoke(DispatcherPriority.Send, _answer);
+                // Late enough for a line already: see what the thread is at, while it still is.
+                if (answer.Wait(_worth) != DispatcherOperationStatus.Completed) meanwhile = Meanwhile(answer);
+                // Never answered: the UI thread is closing down, and there is nothing left to watch.
+                if (answer.Status != DispatcherOperationStatus.Completed) return;
             }
             catch
             {
@@ -91,8 +105,29 @@ internal sealed class UiWatch : IDisposable
             {
                 line += $"; {input.What}, {ago.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s before they answered again";
             }
+            if (meanwhile != null) line += "; meanwhile: " + meanwhile;
             Write(line);
         }
+    }
+
+    /// <summary>
+    /// Looks at the UI thread every <see cref="Every"/> until it answers, and says what it was seen at and how many
+    /// times: the step it named, and what Windows says it was waiting for. Looked at from this thread, so the UI
+    /// thread is not asked anything more.
+    /// </summary>
+    private string Meanwhile(DispatcherOperation answer)
+    {
+        var seen = new List<(string What, int Times)>();
+        do
+        {
+            string what = UiStep.Now ?? "nothing it names";
+            if (WaitChain.Of(_thread) is { } waiting) what += ", " + waiting;
+            int at = seen.FindIndex(one => one.What == what);
+            if (at >= 0) seen[at] = (what, seen[at].Times + 1);
+            else if (seen.Count < MostSeen) seen.Add((what, 1));
+        }
+        while (!_stop.IsSet && answer.Wait(Every) is DispatcherOperationStatus.Pending or DispatcherOperationStatus.Executing);
+        return string.Join("; ", seen.Select(one => one.Times == 1 ? one.What : $"{one.What} ({one.Times} times)"));
     }
 
     /// <summary>

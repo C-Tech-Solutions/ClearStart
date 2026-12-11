@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows.Media;
 using ManagedShell.AppBar;
 using ManagedShell.Interop;
@@ -119,7 +120,7 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
         // Timed for the first bars only, the ones waited for at sign-in (see TaskbarView).
         string? timing = _host.Mode != HostMode.SelfTest && !_host.HasRenderedBars ? TaskbarSettings.MonitorKey(Device) : null;
         long step = StartTiming.BeginStep();
-        AppBarMode = AppBarMode.Normal;
+        using (UiStep.Begin("docking a bar")) AppBarMode = AppBarMode.Normal;
         StartTiming.Lap(timing, "docking", step);
     }
 
@@ -138,6 +139,7 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
     public void Redock()
     {
         if (DeferWorkArea || !Docked) return;
+        using var step = UiStep.Begin("redocking a bar");
         UpdatePosition();
         if (HasItsRoom() || !Native.GetWindowRect(Handle, out var rect)) return;
 
@@ -168,6 +170,7 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
     {
         // A bar still to be docked is docked in its turn, by the new Explorer.
         if (!Docked) return;
+        using var step = UiStep.Begin("docking a bar anew");
         // Taken off ClearStart's own list first: while the bar is on it, registering it again does nothing.
         // Explorer is told to forget a bar it does not know, which it ignores.
         UnregisterAppBar();
@@ -177,6 +180,26 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
     }
 
     protected override IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        // The docking code in the base class answers some messages by asking Explorer, and stands still until
+        // Explorer has answered. So the message is said while it is answered (see UiStep), and one that took long
+        // is written down with its number: 0x0047 is "the window moved", and the high numbers are Explorer's
+        // notices to a docked bar, where the number after it says which notice.
+        int before = UiStep.EnterMessage(msg);
+        long began = Stopwatch.GetTimestamp();
+        try
+        {
+            return Answer(hwnd, msg, wParam, lParam, ref handled);
+        }
+        finally
+        {
+            UiStep.LeaveMessage(before);
+            var took = Stopwatch.GetElapsedTime(began);
+            if (UiStep.WorthALine(took)) Log.Info($"A taskbar took {took.TotalMilliseconds:0} ms over window message 0x{msg:X4} ({wParam})");
+        }
+    }
+
+    private IntPtr Answer(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == TaskbarCreatedMessage) _host.OnTaskbarCreated();
         // Windows changed the area a monitor leaves to the desktop, and a bar may have lost its room with it.

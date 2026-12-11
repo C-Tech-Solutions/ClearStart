@@ -932,6 +932,7 @@ internal sealed class ShellHost : IDisposable
     private void CheckScreens()
     {
         if (_disposed || !_started) return;
+        using var step = UiStep.Begin("checking the screens");
         try
         {
             string signature = ScreenSignature();
