@@ -65,7 +65,6 @@ internal static class PanelPlacer
     private const int SmallestPanel = 100;
 
     private const uint EVENT_OBJECT_DESTROY = 0x8001;
-    private const uint EVENT_OBJECT_SHOW = 0x8002;
     private const uint EVENT_OBJECT_HIDE = 0x8003;
     private const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
     private const uint EVENT_OBJECT_CLOAKED = 0x8017;

@@ -724,9 +724,6 @@ internal sealed class ShellHost : IDisposable
 
     public void HidePreview() => WithPreviews(p => p.HidePreview(), create: false);
 
-    /// <summary>The app whose window previews are showing right now, if any.</summary>
-    public AppButton? PreviewedApp => _previews is { IsClosed: false } previews ? previews.ShownApp : null;
-
     private void WithPreviews(Action<ThumbnailWindow> action, bool create)
     {
         try

@@ -90,9 +90,6 @@ internal sealed class LaunchWatch
     /// <summary>Whether a launch is being watched for.</summary>
     public bool Watching { get; private set; }
 
-    /// <summary>The launches watched for, the latest last.</summary>
-    public IReadOnlyList<Opening> Openings => _openings;
-
     /// <summary>
     /// An app is about to be opened from a monitor: its windows that come in the next half minute go to that monitor.
     /// Called before the launch, so a window that comes at once is not missed. A later launch of the same app wins:
