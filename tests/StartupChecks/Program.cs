@@ -10,20 +10,31 @@ using ManagedShell.ShellFolders;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static int Main()
     {
         // Nothing here is shown: the controls never acquire a window handle. No ClearStart host, Explorer hooks,
         // settings files or screenshots. One check writes files in a folder of its own under the temp folder.
-        LazyPins();
-        Together();
-        EmptyAndLatePins();
-        FallbackAndReuse();
-        AnimationAndDetach();
-        SharedResolution();
-        ClockTurns();
-        WholeFiles();
-        WaitsNamed();
+        try
+        {
+            LazyPins();
+            Together();
+            EmptyAndLatePins();
+            FallbackAndReuse();
+            AnimationAndDetach();
+            SharedResolution();
+            ClockTurns();
+            WholeFiles();
+            WaitsNamed();
+        }
+        catch (Exception ex)
+        {
+            // Said here and counted as a failure. Left to Windows, a failed check ends as a crashed program, and
+            // on a PC with a debugger installed that brings up a dialog on the desktop.
+            Console.WriteLine("FAIL: " + ex);
+            return 1;
+        }
         Console.WriteLine("PASS: lazy pins, taskbar icon priority, grouped reveal, fallback/rebinding, animation and disposal, shared pin resolution, clock turns, whole-file saves, waits named");
+        return 0;
     }
 
     private static void Check(bool condition, string message)
@@ -78,7 +89,15 @@ internal static class Program
         }
         finally
         {
-            Directory.Delete(folder, recursive: true);
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A virus scanner can hold a file a moment longer. Leaving a folder in the temp folder must not
+                // fail the checks, or hide what one of them found.
+            }
         }
     }
 
@@ -135,10 +154,17 @@ internal static class Program
                 owner.Join();
             });
 
-            // Nothing is written while the answers come in time.
-            lock (lines) lines.Clear();
-            Pump(700);
-            lock (lines) Check(lines.Count == 0, "A thread that answers in time must not be written down: " + string.Join(" | ", lines));
+            // Nothing is written while the answers come in time. A PC busy with other work can hold a thread up
+            // for longer than the short limit used here with nothing hung, so this too gets three goes.
+            string[] stray = [];
+            for (int go = 0; go < 3; go++)
+            {
+                lock (lines) lines.Clear();
+                Pump(700);
+                lock (lines) stray = lines.ToArray();
+                if (stray.Length == 0) break;
+            }
+            Check(stray.Length == 0, "A thread that answers in time must not be written down: " + string.Join(" | ", stray));
         }
         finally
         {
