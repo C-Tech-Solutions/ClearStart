@@ -1,0 +1,81 @@
+# On a pull request that is not a draft: build the app with warnings as errors, run the windowless checks in
+# tests/StartupChecks, and, only when native/ changed, build the native parts and run their two checks.
+#
+# Drafts: nothing runs while a pull request is a draft. Marking it ready starts one run on the final head. A push
+# to a ready pull request starts a new run and cancels the one in flight.
+#
+# The self-test is not run here: it draws from the apps, pins and monitors of the PC it runs on and has only ever
+# run on Windows 11 desktops.
+
+name: CI
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    # If this check is ever made a required status check, take paths-ignore out: a required check that never
+    # starts leaves the pull request waiting for it.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - 'LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-check:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    steps:
+      # Depth 2: on a pull request the checkout is the merge commit, and its first parent is the base branch.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      # No package cache: a cold restore took 3 seconds, and saving and loading a cache costs more.
+      - name: Build the app (warnings are errors)
+        run: dotnet build src/ClearStart.csproj -c Release -warnaserror
+
+      # WPF controls without a window; starts nothing of ClearStart.
+      - name: Windowless checks
+        run: dotnet run --project tests/StartupChecks/StartupChecks.csproj -c Release
+
+      - name: Did native/ change?
+        id: changed
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ] ||
+             git diff --name-only HEAD^1 HEAD | grep -q -E '^(native/|\.github/workflows/)'; then
+            echo "native=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # No -G: CMake takes the newest Visual Studio on the image. native/CMakeLists.txt wants MSVC and x64, pins
+      # Detours by commit and SHA-256, and builds with /W4 /WX.
+      - name: Build the native parts
+        if: steps.changed.outputs.native == 'true'
+        run: |
+          cmake -S native -B artifacts/native -A x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build artifacts/native --config Release --parallel
+
+      # Works on a test key of its own under HKCU and a record file in TEMP, and removes both.
+      - name: Native check, taskbar edge
+        if: steps.changed.outputs.native == 'true'
+        run: artifacts\native\Release\ClearStart.TaskbarEdgeCheck.exe
+
+      - name: Native check, Windows key
+        if: steps.changed.outputs.native == 'true'
+        run: artifacts\native\Release\ClearStart.WinKeyCheck.exe
