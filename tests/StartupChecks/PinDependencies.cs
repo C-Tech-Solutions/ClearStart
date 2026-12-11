@@ -4,11 +4,13 @@ namespace ManagedShell.ShellFolders
     internal sealed class ShellItem : IDisposable
     {
         public static readonly List<string> Created = new();
-        public static int LargeReads, ExtraLargeReads;
+        public static int LargeReads, ExtraLargeReads, IdListReads, IconsAskedBeforeIdList;
+        private bool _idListRead;
         public ShellItem(string path) { DisplayName = path; Created.Add(path); }
         public bool Loaded => true;
         public string DisplayName { get; }
-        public object? LargeIcon { get { LargeReads++; return null; } }
+        public IntPtr AbsolutePidl { get { IdListReads++; _idListRead = true; return IntPtr.Zero; } }
+        public object? LargeIcon { get { LargeReads++; if (!_idListRead) IconsAskedBeforeIdList++; return null; } }
         public object? ExtraLargeIcon { get { ExtraLargeReads++; return null; } }
         public void Dispose() { }
     }

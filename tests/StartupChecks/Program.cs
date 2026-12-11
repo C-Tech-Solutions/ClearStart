@@ -50,6 +50,8 @@ internal static class Program
         pins.Reload();
         Check(pins.Taskbar.Count == 2 && ShellItem.Created.Count == 2, "Startup must not construct Start-menu shell items");
         Check(ShellItem.LargeReads == 2 && ShellItem.ExtraLargeReads == 0, "Only taskbar-sized icons should be prefetched");
+        Check(ShellItem.IdListReads == 2 && ShellItem.IconsAskedBeforeIdList == 0,
+            "A taskbar pin's id list must be read before its icon is asked for, or the icon waits for the UI thread");
         pins.PinToTaskbar("task-c");
         pins.UnpinFromTaskbar("task-a");
         Check(!ShellItem.Created.Contains("menu-old"), "Saving taskbar pins must not load Start pins");

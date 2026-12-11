@@ -1144,8 +1144,16 @@ internal sealed class PinStore
             var item = new ShellItem(path);
             if (item.Loaded)
             {
-                // Prioritize the one size taskbar buttons use. Start tiles request their own size on demand.
-                if (taskbar) _ = item.LargeIcon;
+                if (taskbar)
+                {
+                    // The icon is read on another thread, and the first thing that thread needs is this item's id
+                    // list. Windows runs that call on this thread, so asked for there it waits until this thread is
+                    // free: at start-up, until the bars are up and docked. Asked for here, the library keeps it and
+                    // the other thread needs nothing from this one.
+                    _ = item.AbsolutePidl;
+                    // Prioritize the one size taskbar buttons use. Start tiles request their own size on demand.
+                    _ = item.LargeIcon;
+                }
                 return new PinnedItem(path, item);
             }
 
