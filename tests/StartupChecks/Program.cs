@@ -18,12 +18,39 @@ internal static class Program
         FallbackAndReuse();
         AnimationAndDetach();
         SharedResolution();
-        Console.WriteLine("PASS: lazy pins, taskbar icon priority, grouped reveal, fallback/rebinding, animation and disposal, shared pin resolution");
+        ClockTurns();
+        Console.WriteLine("PASS: lazy pins, taskbar icon priority, grouped reveal, fallback/rebinding, animation and disposal, shared pin resolution, clock turns");
     }
 
     private static void Check(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private static void ClockTurns()
+    {
+        var after = TimeSpan.FromMilliseconds(20);
+        var day = new DateTime(2026, 12, 11, 23, 59, 0, DateTimeKind.Local);
+        Check(ClockPace.Until(day.AddSeconds(10.25), seconds: false) == TimeSpan.FromSeconds(49.75) + after,
+            "A clock without seconds must look again just after the next minute");
+        Check(ClockPace.Until(day.AddSeconds(59.999), seconds: false) == TimeSpan.FromMilliseconds(1) + after,
+            "A clock looked at just before the minute must look again just after it");
+        Check(ClockPace.Until(day, seconds: false) == TimeSpan.FromMinutes(1) + after,
+            "A clock looked at on the minute must wait for the next one, not look again at once");
+        Check(ClockPace.Until(day.AddSeconds(10.25), seconds: true) == TimeSpan.FromSeconds(0.75) + after,
+            "A clock with seconds must look again just after the next second");
+        // Whenever it is looked at, the wait is real and the turn is not passed over.
+        for (var now = day; now < day.AddMinutes(2); now = now.AddMilliseconds(37))
+        {
+            foreach (bool seconds in new[] { false, true })
+            {
+                var wait = ClockPace.Until(now, seconds);
+                var most = (seconds ? TimeSpan.FromSeconds(1) : TimeSpan.FromMinutes(1)) + after;
+                Check(wait > after && wait <= most, $"The clock's wait at {now:HH:mm:ss.fff} was {wait}");
+                var then = now + wait - after;
+                Check(then.Millisecond == 0 && (seconds || then.Second == 0), $"The clock's wait at {now:HH:mm:ss.fff} did not end on the turn");
+            }
+        }
     }
 
     private static void Pump(int milliseconds)

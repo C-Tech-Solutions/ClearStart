@@ -12,5 +12,6 @@
     <Compile Include="../../src/PinStore.cs" Link="PinStore.cs" />
     <Compile Include="../../src/PinnedIconReveal.cs" Link="PinnedIconReveal.cs" />
     <Compile Include="../../src/TileGrid.cs" Link="TileGrid.cs" />
+    <Compile Include="../../src/ClockPace.cs" Link="ClockPace.cs" />
   </ItemGroup>
 </Project>
