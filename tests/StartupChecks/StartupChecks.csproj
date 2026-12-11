@@ -13,5 +13,9 @@
     <Compile Include="../../src/PinnedIconReveal.cs" Link="PinnedIconReveal.cs" />
     <Compile Include="../../src/TileGrid.cs" Link="TileGrid.cs" />
     <Compile Include="../../src/ClockPace.cs" Link="ClockPace.cs" />
+    <Compile Include="../../src/WholeFile.cs" Link="WholeFile.cs" />
+    <Compile Include="../../src/UiWatch.cs" Link="UiWatch.cs" />
+    <Compile Include="../../src/UiStep.cs" Link="UiStep.cs" />
+    <Compile Include="../../src/Interop/WaitChain.cs" Link="WaitChain.cs" />
   </ItemGroup>
 </Project>

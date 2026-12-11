@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Markup;
@@ -11,7 +12,8 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        // These controls never acquire a window handle. No ClearStart host, Explorer hooks, settings files or screenshots.
+        // Nothing here is shown: the controls never acquire a window handle. No ClearStart host, Explorer hooks,
+        // settings files or screenshots. One check writes files in a folder of its own under the temp folder.
         LazyPins();
         Together();
         EmptyAndLatePins();
@@ -19,12 +21,167 @@ internal static class Program
         AnimationAndDetach();
         SharedResolution();
         ClockTurns();
-        Console.WriteLine("PASS: lazy pins, taskbar icon priority, grouped reveal, fallback/rebinding, animation and disposal, shared pin resolution, clock turns");
+        WholeFiles();
+        WaitsNamed();
+        Console.WriteLine("PASS: lazy pins, taskbar icon priority, grouped reveal, fallback/rebinding, animation and disposal, shared pin resolution, clock turns, whole-file saves, waits named");
     }
 
     private static void Check(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private static void WholeFiles()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "ClearStart.StartupChecks." + Environment.ProcessId);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string file = Path.Combine(folder, "settings.json");
+            string beside = file + ".tmp";
+            string text = "{\n  \"name\": \"" + new string('x', 20_000) + " é ✓\"\n}";
+
+            WholeFile.Write(file, text);
+            string plain = Path.Combine(folder, "plain.json");
+            File.WriteAllText(plain, text);
+            Check(File.ReadAllBytes(file).AsSpan().SequenceEqual(File.ReadAllBytes(plain)), "A file saved whole must hold the bytes a plain save writes");
+            WholeFile.Write(file, text + "2");
+            Check(File.ReadAllText(file) == text + "2" && !File.Exists(beside), "A save must replace the file and leave nothing beside it");
+
+            // A reader that lets the file be written but not replaced: the save goes into the file itself.
+            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                WholeFile.Write(file, text + "3");
+            }
+            Check(File.ReadAllText(file) == text + "3" && !File.Exists(beside), "A file that cannot be replaced must be written in place");
+
+            // A program that lets nobody near the file: the save fails as it always did, and the file is whole.
+            bool heard = false;
+            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                try
+                {
+                    WholeFile.Write(file, text + "4");
+                }
+                catch (IOException)
+                {
+                    heard = true;
+                }
+            }
+            Check(heard && File.ReadAllText(file) == text + "3" && !File.Exists(beside), "A save that cannot be made must leave the file whole and say so");
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// The line UiWatch writes when this thread did not answer must say what the thread was at: the step it named,
+    /// the window message it was answering, and whose window it was waiting on.
+    /// </summary>
+    private static void WaitsNamed()
+    {
+        var lines = new List<string>();
+        var watch = new UiWatch(Dispatcher.CurrentDispatcher, TimeSpan.FromMilliseconds(100), line =>
+        {
+            lock (lines) lines.Add(line);
+        });
+        try
+        {
+            Pump(300);
+            Named("; meanwhile: a step of the checks", () =>
+            {
+                using (UiStep.Begin("a step of the checks")) Thread.Sleep(900);
+            });
+            Named("; meanwhile: a taskbar's window message 0x001A", () =>
+            {
+                int before = UiStep.EnterMessage(0x001A);
+                Thread.Sleep(900);
+                UiStep.LeaveMessage(before);
+            });
+            Check(UiStep.Now == null, "A step that has ended must no longer be named");
+
+            // A message sent to a window of another thread, which takes it late: what docking a bar does to Explorer.
+            // The window is one for messages only, which cannot be shown.
+            Named("; meanwhile: a step of the checks, waiting for a message it sent to be taken by ClearStart itself", () =>
+            {
+                IntPtr window = IntPtr.Zero;
+                using var made = new ManualResetEventSlim();
+                using var sent = new ManualResetEventSlim();
+                var owner = new Thread(() =>
+                {
+                    window = CreateWindowExW(0, "STATIC", "", 0, 0, 0, 0, 0, new IntPtr(-3) /* HWND_MESSAGE */, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                    made.Set();
+                    Thread.Sleep(900);
+                    while (!sent.IsSet)
+                    {
+                        PeekMessageW(out _, IntPtr.Zero, 0, 0, 1 /* PM_REMOVE */);
+                        Thread.Sleep(5);
+                    }
+                    DestroyWindow(window);
+                }) { IsBackground = true };
+                owner.Start();
+                made.Wait();
+                Check(window != IntPtr.Zero, "The checks could not make a window for messages");
+                using (UiStep.Begin("a step of the checks")) SendMessageW(window, 0 /* WM_NULL */, IntPtr.Zero, IntPtr.Zero);
+                sent.Set();
+                owner.Join();
+            });
+
+            // Nothing is written while the answers come in time.
+            lock (lines) lines.Clear();
+            Pump(700);
+            lock (lines) Check(lines.Count == 0, "A thread that answers in time must not be written down: " + string.Join(" | ", lines));
+        }
+        finally
+        {
+            watch.Dispose();
+        }
+
+        // The watching thread has to look while this one stands still, which on a PC busy with other work it can
+        // miss: so each wait gets three goes.
+        void Named(string words, Action wait)
+        {
+            string[] written = [];
+            for (int go = 0; go < 3; go++)
+            {
+                lock (lines) lines.Clear();
+                wait();
+                Pump(300);
+                lock (lines) written = lines.ToArray();
+                if (written.Any(line => line.StartsWith("The bars did not answer for ", StringComparison.Ordinal) && line.Contains(words, StringComparison.Ordinal))) return;
+            }
+            Check(false, $"A wait must be written down with \"{words}\"; written: " + string.Join(" | ", written));
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateWindowExW(int exStyle, string className, string name, int style, int x, int y, int width, int height,
+        IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessageW(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PeekMessageW(out Message message, IntPtr window, int first, int last, int remove);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyWindow(IntPtr window);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Message
+    {
+        public IntPtr Window;
+        public int Number;
+        public IntPtr WParam;
+        public IntPtr LParam;
+        public int Time;
+        public int X;
+        public int Y;
+        public int Private;
     }
 
     private static void ClockTurns()
