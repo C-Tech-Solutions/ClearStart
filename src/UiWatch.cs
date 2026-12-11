@@ -37,7 +37,9 @@ internal sealed class UiWatch : IDisposable
     private readonly Dispatcher _dispatcher;
     private readonly TimeSpan _worth;
     private readonly Action<string> _report;
-    private readonly ManualResetEventSlim _stop = new();
+    // No spinning: this wait runs its full time four times a second for as long as the bars are up, and by default
+    // it spins the processor for a while before it sleeps, each time, for a signal that comes once.
+    private readonly ManualResetEventSlim _stop = new(false, spinCount: 0);
     private readonly Action _answer;
     private volatile Input? _last;
     private int _reports;
