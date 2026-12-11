@@ -23,6 +23,13 @@
     <NoWarn>$(NoWarn);WFAC010;WFO0003</NoWarn>
   </PropertyGroup>
 
+  <!-- A build records the folder it was made in, and a logged error then shows that folder in every user's log.
+       A release names its source files from the repository's root instead (/_/src/...), which also makes the same
+       source give the same program whatever folder it is built in. Debug builds keep real paths for the debugger. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
   <!-- Windows Forms is referenced only because the shell library uses it for screen enumeration.
        Keep its namespaces out of scope so WPF type names stay unambiguous. -->
   <ItemGroup>
