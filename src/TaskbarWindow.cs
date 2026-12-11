@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows.Media;
 using ManagedShell.AppBar;
 using ManagedShell.Interop;
@@ -179,14 +178,18 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
             (HasItsRoom() ? "it has its room on the desktop" : "it has no room on the desktop yet"));
     }
 
+    // Messages numbered from here up are the ones programs register by name, as Explorer's notices to a bar are.
+    private const int RegisteredMessages = 0xC000;
+
     protected override IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         // The docking code in the base class answers some messages by asking Explorer, and stands still until
         // Explorer has answered. So the message is said while it is answered (see UiStep), and one that took long
         // is written down with its number: 0x0047 is "the window moved", and the high numbers are Explorer's
-        // notices to a docked bar, where the number after it says which notice.
+        // notices to a docked bar, where the number after it says which notice. Only those get that number: after
+        // a key's message it would say which key. Timed by the clock that stands still while the PC sleeps.
         int before = UiStep.EnterMessage(msg);
-        long began = Stopwatch.GetTimestamp();
+        var began = UiWatch.Now();
         try
         {
             return Answer(hwnd, msg, wParam, lParam, ref handled);
@@ -194,8 +197,12 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
         finally
         {
             UiStep.LeaveMessage(before);
-            var took = Stopwatch.GetElapsedTime(began);
-            if (UiStep.WorthALine(took)) Log.Info($"A taskbar took {took.TotalMilliseconds:0} ms over window message 0x{msg:X4} ({wParam})");
+            var took = UiWatch.Now() - began;
+            if (UiStep.WorthALine(took))
+            {
+                string which = msg >= RegisteredMessages ? $" ({wParam})" : "";
+                Log.Info($"A taskbar took {took.TotalMilliseconds:0} ms over window message 0x{msg:X4}{which}");
+            }
         }
     }
 

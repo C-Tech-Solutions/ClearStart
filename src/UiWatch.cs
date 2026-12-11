@@ -41,6 +41,11 @@ internal sealed class UiWatch : IDisposable
     // No more kinds of thing seen during one wait than this are written down: the line has to stay a line.
     private const int MostSeen = 6;
 
+    // A wait can last as long as it likes, and each look at the thread asks Windows about it, which costs some
+    // milliseconds. So after ten seconds of looks, the thread is looked at only now and then.
+    private const int QuickLooks = 40;
+    private static readonly TimeSpan Seldom = TimeSpan.FromSeconds(5);
+
     private readonly Dispatcher _dispatcher;
     private readonly uint _thread;
     private readonly TimeSpan _worth;
@@ -86,7 +91,7 @@ internal sealed class UiWatch : IDisposable
                 if (_dispatcher.HasShutdownStarted) return;
                 var answer = _dispatcher.BeginInvoke(DispatcherPriority.Send, _answer);
                 // Late enough for a line already: see what the thread is at, while it still is.
-                if (answer.Wait(_worth) != DispatcherOperationStatus.Completed) meanwhile = Meanwhile(answer);
+                if (answer.Wait(_worth) is DispatcherOperationStatus.Pending or DispatcherOperationStatus.Executing) meanwhile = Meanwhile(answer);
                 // Never answered: the UI thread is closing down, and there is nothing left to watch.
                 if (answer.Status != DispatcherOperationStatus.Completed) return;
             }
@@ -118,15 +123,17 @@ internal sealed class UiWatch : IDisposable
     private string Meanwhile(DispatcherOperation answer)
     {
         var seen = new List<(string What, int Times)>();
+        int looks = 0;
         do
         {
+            looks++;
             string what = UiStep.Now ?? "nothing it names";
             if (WaitChain.Of(_thread) is { } waiting) what += ", " + waiting;
             int at = seen.FindIndex(one => one.What == what);
             if (at >= 0) seen[at] = (what, seen[at].Times + 1);
             else if (seen.Count < MostSeen) seen.Add((what, 1));
         }
-        while (!_stop.IsSet && answer.Wait(Every) is DispatcherOperationStatus.Pending or DispatcherOperationStatus.Executing);
+        while (!_stop.IsSet && answer.Wait(looks < QuickLooks ? Every : Seldom) is DispatcherOperationStatus.Pending or DispatcherOperationStatus.Executing);
         return string.Join("; ", seen.Select(one => one.Times == 1 ? one.What : $"{one.What} ({one.Times} times)"));
     }
 
@@ -207,7 +214,7 @@ internal sealed class UiWatch : IDisposable
         (at is Visual or Visual3D ? VisualTreeHelper.GetParent(at) : null) ?? LogicalTreeHelper.GetParent(at);
 
     /// <summary>A clock that stands still while the PC sleeps: a night asleep is not a wait.</summary>
-    private static TimeSpan Now()
+    internal static TimeSpan Now()
     {
         QueryUnbiasedInterruptTime(out ulong time);
         // In units of 100 nanoseconds, which is what a TimeSpan counts in.
