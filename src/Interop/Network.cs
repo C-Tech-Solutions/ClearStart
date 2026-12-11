@@ -79,6 +79,7 @@ internal sealed class NetworkWatcher : IDisposable
     private bool _started;
     private bool _disposed;
     private bool _reading;
+    private bool _again;
 
     public NetworkWatcher()
     {
@@ -134,7 +135,14 @@ internal sealed class NetworkWatcher : IDisposable
     /// <summary>Asking Windows can take a moment, so it is done off the UI thread.</summary>
     private async void ReadSoon()
     {
-        if (_disposed || _reading) return;
+        if (_disposed) return;
+        if (_reading)
+        {
+            // Asked while a look is under way: what that look finds can already be out of date (changes come in
+            // bursts), and the timer may not look for minutes. So one more look follows it.
+            _again = true;
+            return;
+        }
         _reading = true;
         try
         {
@@ -148,6 +156,11 @@ internal sealed class NetworkWatcher : IDisposable
         finally
         {
             _reading = false;
+            if (_again)
+            {
+                _again = false;
+                ReadSoon();
+            }
         }
     }
 
