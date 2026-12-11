@@ -36,6 +36,12 @@
     <PackageReference Include="ManagedShell" Version="0.0.374" />
   </ItemGroup>
 
+  <!-- Windows' own API types, as Microsoft ships them: 25 MB. Compiled ahead of time with the rest of a release it
+       is 55 MB, the largest file installed, and saved about 25 ms once per start in a trial. Left as it comes. -->
+  <ItemGroup>
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+  </ItemGroup>
+
   <!-- .NET lets about five eighths of the processor's largest cache fill with dead objects before it collects them:
        48 MB on a processor with a 96 MB cache, 6 MB on one with 12 MB. This caps it at 6 MB (the value is in bytes). -->
   <ItemGroup>
