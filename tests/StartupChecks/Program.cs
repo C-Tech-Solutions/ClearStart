@@ -69,6 +69,12 @@ internal static class Program
                 }
             }
             Check(heard && File.ReadAllText(file) == text + "3" && !File.Exists(beside), "A save that cannot be made must leave the file whole and say so");
+
+            // No file can be made beside it (here: a folder has that name): the save goes into the file itself.
+            Directory.CreateDirectory(beside);
+            WholeFile.Write(file, text + "5");
+            Check(File.ReadAllText(file) == text + "5" && Directory.Exists(beside), "Where no file can be made beside it, the file must be written in place");
+            Directory.Delete(beside);
         }
         finally
         {
