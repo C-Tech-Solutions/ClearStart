@@ -9,15 +9,17 @@ internal static class WindowsNetwork
     public static NetworkWatcher Watcher() => new(new News(), Read, NetworkPace.Windows);
 
     /// <summary>
-    /// The connection status is what Windows' own network icon follows: which network leads to the internet, and
-    /// whether it does, which changes when Windows' probe of the internet answers seconds after a link comes up, or
-    /// when the internet goes while the link stays. It costs nothing while nothing changes: Windows calls back on a
-    /// thread it already has.
+    /// Two announcements, which cover each other. The connection status is what Windows' own network icon follows:
+    /// which network leads to the internet, and whether it does, which changes when Windows' probe of the internet
+    /// answers seconds after a link comes up, or when the internet goes while the link stays. The address list
+    /// changes whenever a link comes or goes: a cable, an adapter, Wi-Fi, a VPN. Neither costs anything while
+    /// nothing changes: Windows calls back on threads it already has.
     /// </summary>
     private sealed class News : INetworkNews
     {
         private volatile Action? _heard;
         private bool _status;
+        private bool _addresses;
 
         public bool Listen(Action heard)
         {
@@ -31,7 +33,16 @@ internal static class WindowsNetwork
             {
                 Log.Warn("Windows will not announce changes of the network's status, so it is looked at every 30 s: " + ex.Message);
             }
-            return _status;
+            try
+            {
+                Nics.NetworkChange.NetworkAddressChanged += OnAddressChanged;
+                _addresses = true;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Windows will not announce changes of this PC's addresses, so the network is looked at every 30 s: " + ex.Message);
+            }
+            return _status && _addresses;
         }
 
         public void Stop()
@@ -48,11 +59,14 @@ internal static class WindowsNetwork
                     // Nothing more to undo.
                 }
             }
-            _status = false;
+            if (_addresses) Nics.NetworkChange.NetworkAddressChanged -= OnAddressChanged;
+            _status = _addresses = false;
         }
 
-        // Called on one of Windows' threads.
+        // Both are called on one of Windows' threads.
         private void OnStatusChanged(object? sender) => _heard?.Invoke();
+
+        private void OnAddressChanged(object? sender, EventArgs e) => _heard?.Invoke();
     }
 
     private static NetworkState Read()
