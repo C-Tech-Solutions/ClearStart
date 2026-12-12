@@ -164,7 +164,8 @@ public partial class TaskbarView : UserControl
             OpenHiddenForDrag();
         };
 
-        _clock = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+        // Looks at the time when what it shows is due to change (see UpdateClock), not every second.
+        _clock = new DispatcherTimer(DispatcherPriority.Background);
         _clock.Tick += (_, _) => UpdateClock();
         if (_showClock)
         {
@@ -532,9 +533,23 @@ public partial class TaskbarView : UserControl
         e.Handled = true;
     }
 
+    /// <summary>
+    /// The PC's clock was set, or the PC woke from sleep: the time shown is no longer the time. Told by the bar's
+    /// window, which hears of both from Windows.
+    /// </summary>
+    internal void ClockChanged()
+    {
+        // .NET keeps the time zone it first read. Windows says the clock was set when the time zone is changed too,
+        // and without this the time shown, and the times in the log, would stay in the old zone until a restart.
+        TimeZoneInfo.ClearCachedData();
+        if (_showClock) UpdateClock();
+    }
+
     private void UpdateClock()
     {
         var now = DateTime.Now;
+        // Looked at again when the time shown changes: at the next minute, or the next second where seconds show.
+        _clock.Interval = ClockPace.Until(now, _showSeconds);
         string time = now.ToString(_showSeconds ? "T" : "t", CultureInfo.CurrentCulture);
         if (TimeText.Text != time) TimeText.Text = time;
 

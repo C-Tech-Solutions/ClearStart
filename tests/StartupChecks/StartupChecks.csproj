@@ -11,5 +11,12 @@
     <Using Include="System.IO" />
     <Compile Include="../../src/PinStore.cs" Link="PinStore.cs" />
     <Compile Include="../../src/PinnedIconReveal.cs" Link="PinnedIconReveal.cs" />
+    <Compile Include="../../src/TileGrid.cs" Link="TileGrid.cs" />
+    <Compile Include="../../src/ClockPace.cs" Link="ClockPace.cs" />
+    <Compile Include="../../src/WholeFile.cs" Link="WholeFile.cs" />
+    <Compile Include="../../src/UiWatch.cs" Link="UiWatch.cs" />
+    <Compile Include="../../src/UiStep.cs" Link="UiStep.cs" />
+    <Compile Include="../../src/Interop/WaitChain.cs" Link="WaitChain.cs" />
+    <Compile Include="../../src/NetworkWatcher.cs" Link="NetworkWatcher.cs" />
   </ItemGroup>
 </Project>

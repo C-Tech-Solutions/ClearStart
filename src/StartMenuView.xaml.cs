@@ -1921,23 +1921,6 @@ public partial class StartMenuView : UserControl
         Settle(dragged, () => Place(dragged, drop, _openFolder));
     }
 
-    /// <summary>Where each tile is shown on the grid; null for one that is not shown.</summary>
-    internal List<TileSpot?> ShownSpots()
-    {
-        UpdateLayout();
-        return PinList.Items.Cast<object>()
-            .Select(item => PinList.ItemContainerGenerator.ContainerFromItem(item) is UIElement cell && PinGrid is { } grid
-                && grid.PlaceOf(cell) is { IsEmpty: false } place ? TileGrid.ShownSpot(place) : (TileSpot?)null)
-            .ToList();
-    }
-
-    /// <summary>How many medium tiles' places across and down the shown tiles take, as laid out now.</summary>
-    internal (int Columns, int Rows) UsedPlaces()
-    {
-        UpdateLayout();
-        return PinGrid is { } grid ? (grid.UsedColumns, grid.UsedRows) : (0, 0);
-    }
-
     internal bool Floating => Ghost.Visibility == Visibility.Visible;
 
     /// <summary>Drags something out of the open folder's tray, as far as the dimmed menu round it, and no further.</summary>

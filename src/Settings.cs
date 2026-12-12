@@ -884,7 +884,9 @@ public sealed class Settings
             System.IO.Directory.CreateDirectory(Directory);
             var text = Write(Current);
             _lastText = text;
-            File.WriteAllText(FilePath, text);
+            // Never half written: a file cut short would not read at the next start, ClearStart would run on
+            // defaults, and the next change of a setting would write those over every pin and tile place.
+            WholeFile.Write(FilePath, text);
         }
         catch (Exception ex)
         {

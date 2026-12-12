@@ -4,11 +4,13 @@ namespace ManagedShell.ShellFolders
     internal sealed class ShellItem : IDisposable
     {
         public static readonly List<string> Created = new();
-        public static int LargeReads, ExtraLargeReads;
+        public static int LargeReads, ExtraLargeReads, IdListReads, IconsAskedBeforeIdList;
+        private bool _idListRead;
         public ShellItem(string path) { DisplayName = path; Created.Add(path); }
         public bool Loaded => true;
         public string DisplayName { get; }
-        public object? LargeIcon { get { LargeReads++; return null; } }
+        public IntPtr AbsolutePidl { get { IdListReads++; _idListRead = true; return IntPtr.Zero; } }
+        public object? LargeIcon { get { LargeReads++; if (!_idListRead) IconsAskedBeforeIdList++; return null; } }
         public object? ExtraLargeIcon { get { ExtraLargeReads++; return null; } }
         public void Dispose() { }
     }
@@ -26,20 +28,35 @@ namespace ClearStart
         public PinSettings Taskbar { get; } = new();
         public PinSettings StartMenu { get; } = new();
     }
-    internal enum TileSize { Medium, Small, Wide, Large }
+    public enum TileSize { Medium, Small, Wide, Large }
+    public sealed class TilePlace
+    {
+        public double Column { get; set; }
+        public double Row { get; set; }
+    }
     internal sealed class PinSettings
     {
         public List<string>? Pinned { get; set; }
         public List<PinFolderEntry>? PinFolders { get; set; }
         public Dictionary<string, TileSize>? TileSizes { get; set; }
+        public Dictionary<string, TilePlace?>? TilePlaces { get; set; }
+        public bool PinsPerMonitor { get; set; }
+        public void FitStartPins(IReadOnlyCollection<string> pinned, IEnumerable<IReadOnlyCollection<string>> folders) { }
+        public void ShowStartPinsEverywhere(IReadOnlyCollection<string> pins) { }
     }
     internal sealed class PinFolderEntry
     {
         public string Name { get; set; } = "";
         public List<string> Items { get; set; } = new();
         public TileSize Size { get; set; }
+        public TilePlace? Place { get; set; }
     }
-    internal static class ShellLink { public static string? TargetOf(string path) => path; }
+    internal static class ShellLink
+    {
+        public static string? TargetOf(string path) => path;
+        public static string? AppIdOf(string path) => null;
+    }
+    internal static class WindowsTaskbarPins { public static List<string> Read() => new(); }
     internal static class AppCatalog
     {
         public const string AppsFolderPrefix = "apps:";
