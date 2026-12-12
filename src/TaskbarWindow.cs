@@ -213,10 +213,11 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
         if (msg == 0x001A /* WM_SETTINGCHANGE */ && wParam == (IntPtr)0x002F /* SPI_SETWORKAREA */) _host.OnWorkAreaChanged();
         // The PC's clock was set, or the PC woke from sleep. The bar's clock looks at the time once a minute, at the
         // turn of the minute by its own count, so it is told to look now.
-        if (msg == 0x001E /* WM_TIMECHANGE */ || (msg == 0x0218 /* WM_POWERBROADCAST */ && wParam == (IntPtr)0x0012 /* PBT_APMRESUMEAUTOMATIC */))
-        {
-            _view.ClockChanged();
-        }
+        bool resumed = msg == 0x0218 /* WM_POWERBROADCAST */ && wParam == (IntPtr)0x0012 /* PBT_APMRESUMEAUTOMATIC */;
+        if (msg == 0x001E /* WM_TIMECHANGE */ || resumed) _view.ClockChanged();
+        // The PC may wake on another network than it slept on, and what Windows announced as the PC went to sleep
+        // may never have been answered. Every bar says so; the watcher makes one look of it.
+        if (resumed) _host.Network.LookSoon();
         // A bar is never minimized on purpose. While another program has it minimized, the docking code in the base
         // class is kept away from it; it sees the bar again when the bar is back.
         if (_stayOnScreen.Filter(hwnd, msg, wParam, ref handled)) return IntPtr.Zero;
