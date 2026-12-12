@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -25,6 +26,7 @@ internal static class Program
             ClockTurns();
             WholeFiles();
             WaitsNamed();
+            NetworkLooks();
         }
         catch (Exception ex)
         {
@@ -33,7 +35,7 @@ internal static class Program
             Console.WriteLine("FAIL: " + ex);
             return 1;
         }
-        Console.WriteLine("PASS: lazy pins, taskbar icon priority, grouped reveal, fallback/rebinding, animation and disposal, shared pin resolution, clock turns, whole-file saves, waits named");
+        Console.WriteLine("PASS: lazy pins, taskbar icon priority, grouped reveal, fallback/rebinding, animation and disposal, shared pin resolution, clock turns, whole-file saves, waits named, network looks");
         return 0;
     }
 
@@ -240,6 +242,249 @@ internal static class Program
                 Check(then.Millisecond == 0 && (seconds || then.Second == 0), $"The clock's wait at {now:HH:mm:ss.fff} did not end on the turn");
             }
         }
+    }
+
+    /// <summary>
+    /// The network glyph follows Windows' word of a change at once, and with few looks: one soon after news, one for
+    /// a burst of it, one more for news during a look, follow-ups until a new link reaches the internet, the timed
+    /// look still, all of them on one thread, and nothing once stopped. Windows' announcements and the look itself
+    /// are stand-ins here.
+    /// </summary>
+    private static void NetworkLooks()
+    {
+        var wired = new NetworkState(NetworkKind.Wired, true, "Network", 0);
+        var noInternet = wired with { Internet = false };
+        var wifi = new NetworkState(NetworkKind.WiFi, true, "Wi-Fi", 3);
+        var none = NetworkState.Disconnected;
+        var hour = TimeSpan.FromHours(1);
+        static TimeSpan Ms(int ms) => TimeSpan.FromMilliseconds(ms);
+        NetworkPace Pace(int[] followUps, TimeSpan? backup = null, TimeSpan? onWiFi = null) =>
+            new(Ms(60), Ms(1000), followUps.Select(Ms).ToArray(), onWiFi ?? hour, backup ?? hour);
+
+        // As Windows has them: a look within two seconds of the news, the first follow-up soon after, follow-ups for
+        // as long as Windows' probe of the internet can take, and a missed announcement put right within a minute.
+        var real = NetworkPace.Windows;
+        Check(real.Settle <= real.MostSettle && real.MostSettle <= TimeSpan.FromSeconds(1.5) && real.FollowUps[0] <= TimeSpan.FromSeconds(2)
+            && real.FollowUps.Aggregate(TimeSpan.Zero, (sum, wait) => sum + wait) >= TimeSpan.FromSeconds(30) && real.Backup <= TimeSpan.FromMinutes(1),
+            "The network's waits must keep the glyph within a second or two of the news");
+
+        // News is looked at at once, and once more shortly after; then all is quiet.
+        {
+            var news = new FakeNetworkNews();
+            var looks = new FakeLooks(wired);
+            using var watcher = new NetworkWatcher(news, looks.Read, Pace([300]));
+            int changed = 0;
+            watcher.Changed += () => changed++;
+            watcher.Start();
+            Pump(800);
+            Check(watcher.State == wired && changed == 1 && looks.Count == 2, $"The first look and its follow-up must be all at start: {looks.Count} looks");
+
+            looks.Next = none;
+            var told = Stopwatch.StartNew();
+            news.Tell();
+            Check(PumpUntil(() => watcher.State == none, 3000) && told.ElapsedMilliseconds < 600,
+                $"News of a change must be looked at within a moment; it took {told.ElapsedMilliseconds} ms");
+            Pump(800);
+            Check(looks.Count == 4 && changed == 2, $"News must bring one look and one follow-up: {looks.Count - 2} looks");
+            Check(looks.Threads.Count == 1 && !looks.Threads.Contains(Environment.CurrentManagedThreadId),
+                $"Every look must be made on the one thread kept for it, not the UI thread: {looks.Threads.Count} threads");
+        }
+
+        // A burst of news, from Windows' threads and this one, is one look.
+        {
+            var news = new FakeNetworkNews();
+            var looks = new FakeLooks(wired);
+            using var watcher = new NetworkWatcher(news, looks.Read, Pace([5000]));
+            watcher.Start();
+            Pump(300);
+            var burst = new Thread(() =>
+            {
+                for (int i = 0; i < 20; i++)
+                {
+                    news.Tell();
+                    Thread.Sleep(5);
+                }
+            });
+            burst.Start();
+            for (int i = 0; i < 50; i++) news.Tell();
+            PumpUntil(() => !burst.IsAlive, 5000);
+            Pump(1200);
+            Check(looks.Count == 2, $"A burst of news must bring one look, not {looks.Count - 1}");
+        }
+
+        // News during a look brings exactly one more, and the glyph shows what that one found.
+        {
+            var news = new FakeNetworkNews();
+            var looks = new FakeLooks(wired);
+            using var watcher = new NetworkWatcher(news, looks.Read, Pace([5000]));
+            watcher.Start();
+            Pump(300);
+            var hold = new ManualResetEventSlim(false);
+            looks.Hold = hold;
+            looks.Next = noInternet;
+            news.Tell();
+            Check(PumpUntil(() => looks.Held == 1, 3000), "A look must start after news");
+            looks.Hold = null;
+            looks.Next = none;
+            for (int i = 0; i < 10; i++)
+            {
+                news.Tell();
+                Pump(20);
+            }
+            Check(looks.Count == 2, "No look may start while one is under way");
+            hold.Set();
+            Check(PumpUntil(() => watcher.State == none, 3000), "News during a look must bring one more look, and show what it found");
+            Pump(600);
+            Check(looks.Count == 3, $"News during a look must bring exactly one more look, not {looks.Count - 2}");
+        }
+
+        // A link that reaches the internet only after Windows' probe: the follow-ups see it with no news, then stop.
+        {
+            var news = new FakeNetworkNews();
+            var looks = new FakeLooks(none);
+            using var watcher = new NetworkWatcher(news, looks.Read, Pace([150, 300, 450]));
+            watcher.Start();
+            Pump(300);
+            looks.Next = noInternet;
+            news.Tell();
+            Check(PumpUntil(() => watcher.State == noInternet, 3000), "A new link must be shown");
+            looks.Next = wired;
+            var since = Stopwatch.StartNew();
+            Check(PumpUntil(() => watcher.State == wired, 3000) && since.ElapsedMilliseconds < 700,
+                $"The internet coming after the link must be seen by the first follow-up; it took {since.ElapsedMilliseconds} ms");
+            int seen = looks.Count;
+            Pump(1500);
+            Check(looks.Count == seen + 1, $"With the internet there, one follow-up and no more: {looks.Count - seen}");
+        }
+        {
+            var news = new FakeNetworkNews();
+            var looks = new FakeLooks(none);
+            using var watcher = new NetworkWatcher(news, looks.Read, Pace([150, 300, 450]));
+            watcher.Start();
+            Pump(300);
+            looks.Next = noInternet;
+            news.Tell();
+            Pump(2500);
+            Check(looks.Count == 5, $"A link that never reaches the internet must have the three follow-ups and no more: {looks.Count - 2}");
+        }
+
+        // The timed look, with no news: slow where Windows announces everything, on Wi-Fi, or without every announcement.
+        foreach (var (what, news, state, pace) in new[]
+        {
+            ("a missed announcement", new FakeNetworkNews(), wired, Pace([5000], backup: Ms(150))),
+            ("Wi-Fi", new FakeNetworkNews(), wifi, Pace([5000], onWiFi: Ms(150))),
+            ("missing announcements", new FakeNetworkNews(complete: false), wired, Pace([5000], onWiFi: Ms(150))),
+        })
+        {
+            var looks = new FakeLooks(state);
+            using var watcher = new NetworkWatcher(news, looks.Read, pace);
+            watcher.Start();
+            Pump(1000);
+            Check(looks.Count >= 4, $"The timer must look for {what}: {looks.Count - 1} timed looks");
+        }
+
+        // Stopped: Windows is no longer listened to, a look under way is not shown, and nothing looks again.
+        {
+            var news = new FakeNetworkNews();
+            var looks = new FakeLooks(wired);
+            var watcher = new NetworkWatcher(news, looks.Read, Pace([150], backup: Ms(200)));
+            int changed = 0;
+            watcher.Changed += () => changed++;
+            watcher.Start();
+            Pump(500);
+            var hold = new ManualResetEventSlim(false);
+            looks.Hold = hold;
+            looks.Next = none;
+            news.Tell();
+            Check(PumpUntil(() => looks.Held == 1, 3000), "A look must start after news");
+            watcher.Dispose();
+            Check(news.Stops == 1 && !news.Listening, "Stopping the watcher must stop listening to Windows");
+            looks.Hold = null;
+            hold.Set();
+            int after = looks.Count;
+            watcher.LookSoon();
+            Pump(800);
+            Check(looks.Count == after && watcher.State == wired && changed == 1,
+                $"A stopped watcher must not look or change: {looks.Count - after} looks, {changed} changes");
+            Check(looks.LastThread is { } looker && looker.Join(3000), "A stopped watcher's looking thread must end");
+        }
+        {
+            // Stopped while it waits, the usual case.
+            var looks = new FakeLooks(wired);
+            var watcher = new NetworkWatcher(new FakeNetworkNews(), looks.Read, Pace([150]));
+            watcher.Start();
+            Pump(500);
+            watcher.Dispose();
+            Check(looks.LastThread is { } looker && looker.Join(3000), "A stopped watcher's looking thread must end while it waits");
+        }
+    }
+
+    private sealed class FakeNetworkNews(bool complete = true) : INetworkNews
+    {
+        private volatile Action? _heard;
+
+        public int Stops { get; private set; }
+
+        public bool Listening => _heard != null;
+
+        public bool Listen(Action heard)
+        {
+            _heard = heard;
+            return complete;
+        }
+
+        public void Stop()
+        {
+            Stops++;
+            _heard = null;
+        }
+
+        public void Tell() => _heard?.Invoke();
+    }
+
+    /// <summary>The look at the network: counts the looks, answers what it is told, and can be held up.</summary>
+    private sealed class FakeLooks(NetworkState first)
+    {
+        private int _count;
+        private int _held;
+
+        public volatile NetworkState Next = first;
+        public volatile ManualResetEventSlim? Hold;
+
+        public int Count => Volatile.Read(ref _count);
+
+        public int Held => Volatile.Read(ref _held);
+
+        /// <summary>The managed ids of the threads the looks were made on. Read once the looks are done.</summary>
+        public HashSet<int> Threads { get; } = [];
+
+        public volatile Thread? LastThread;
+
+        public NetworkState Read()
+        {
+            lock (Threads) Threads.Add(Environment.CurrentManagedThreadId);
+            LastThread = Thread.CurrentThread;
+            Interlocked.Increment(ref _count);
+            var answer = Next;
+            if (Hold is { } hold)
+            {
+                Interlocked.Increment(ref _held);
+                hold.Wait(10_000);
+                Interlocked.Decrement(ref _held);
+            }
+            return answer;
+        }
+    }
+
+    private static bool PumpUntil(Func<bool> done, int milliseconds)
+    {
+        var wait = Stopwatch.StartNew();
+        while (!done())
+        {
+            if (wait.ElapsedMilliseconds > milliseconds) return false;
+            Pump(5);
+        }
+        return true;
     }
 
     private static void Pump(int milliseconds)

@@ -1,183 +1,58 @@
-using System.Windows.Threading;
 using Connectivity = Windows.Networking.Connectivity;
 using Nics = System.Net.NetworkInformation;
 
 namespace ClearStart;
 
-internal enum NetworkKind
+/// <summary>How this PC is connected, as Windows tells it, and Windows' word of a change.</summary>
+internal static class WindowsNetwork
 {
-    /// <summary>Not connected to any network.</summary>
-    None,
-    Wired,
-    WiFi,
-    Cellular,
-    /// <summary>Connected through something else (a tunnel, a tethered phone).</summary>
-    Other,
-}
-
-/// <summary>What the network glyph on the taskbar shows.</summary>
-/// <param name="Internet">False when connected to a network that has no way out to the internet.</param>
-/// <param name="Name">The network's name as Windows shows it ("Network 3", a Wi-Fi name).</param>
-/// <param name="Bars">Wi-Fi signal strength, 0 to 5.</param>
-internal sealed record NetworkState(NetworkKind Kind, bool Internet, string Name, int Bars)
-{
-    public static readonly NetworkState Disconnected = new(NetworkKind.None, false, "", 0);
-
-    /// <summary>The character in the Segoe icon font for this state.</summary>
-    public string Glyph => Kind switch
-    {
-        NetworkKind.None => "\uF384",                         // globe with a "no" sign
-        NetworkKind.Wired => Internet ? "\uE839" : "\uEB56",  // PC with a cable; the same with a warning
-        NetworkKind.WiFi when !Internet => "\uEB63",          // Wi-Fi with a warning
-        NetworkKind.WiFi => Bars switch
-        {
-            <= 1 => "\uE872",
-            2 => "\uE873",
-            3 => "\uE874",
-            _ => "\uE701",
-        },
-        NetworkKind.Cellular => "\uE870",                     // signal bars
-        _ => "\uE774",                                        // globe
-    };
-
-    public string Description
-    {
-        get
-        {
-            if (Kind == NetworkKind.None) return "Not connected to a network";
-            string kind = Kind switch
-            {
-                NetworkKind.Wired => "Wired network",
-                NetworkKind.WiFi => "Wi-Fi",
-                NetworkKind.Cellular => "Mobile network",
-                _ => "Network",
-            };
-            string name = Name.Length > 0 ? $"{kind} ({Name})" : kind;
-            return name + (Internet ? ": connected" : ": no internet");
-        }
-    }
-}
-
-/// <summary>
-/// Keeps track of how this PC is connected: by cable, by Wi-Fi, or not at all. Windows announces changes;
-/// a slow timer also looks again, which is what keeps the Wi-Fi signal strength current.
-/// </summary>
-internal sealed class NetworkWatcher : IDisposable
-{
-    /// <summary>How often to look again on Wi-Fi: Windows does not announce a change in signal strength.</summary>
-    private static readonly TimeSpan OnWiFi = TimeSpan.FromSeconds(30);
+    public static NetworkWatcher Watcher() => new(new News(), Read, NetworkPace.Windows);
 
     /// <summary>
-    /// How often to look again otherwise. Windows announces everything else that is shown, so this is only in case
-    /// an announcement is missed. Each look starts threads that have gone by the next, so it is not done more often.
+    /// The connection status is what Windows' own network icon follows: which network leads to the internet, and
+    /// whether it does, which changes when Windows' probe of the internet answers seconds after a link comes up, or
+    /// when the internet goes while the link stays. It costs nothing while nothing changes: Windows calls back on a
+    /// thread it already has.
     /// </summary>
-    private static readonly TimeSpan Otherwise = TimeSpan.FromMinutes(5);
-
-    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
-    private readonly DispatcherTimer _timer;
-    private bool _announced;
-    private bool _started;
-    private bool _disposed;
-    private bool _reading;
-    private bool _again;
-
-    public NetworkWatcher()
+    private sealed class News : INetworkNews
     {
-        _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = OnWiFi };
-        _timer.Tick += (_, _) => ReadSoon();
-    }
+        private volatile Action? _heard;
+        private bool _status;
 
-    public NetworkState State { get; private set; } = NetworkState.Disconnected;
-
-    /// <summary>Raised on the UI thread when the state changed.</summary>
-    public event Action? Changed;
-
-    public void Start()
-    {
-        if (_started || _disposed) return;
-        _started = true;
-        try
+        public bool Listen(Action heard)
         {
-            Connectivity.NetworkInformation.NetworkStatusChanged += OnStatusChanged;
-            _announced = true;
-        }
-        catch (Exception ex)
-        {
-            Log.Warn("Network changes will only be noticed by the timer: " + ex.Message);
-        }
-        SetPace();
-        _timer.Start();
-        ReadSoon();
-    }
-
-    /// <summary>Looks synchronously for the self-test and screenshot capture.</summary>
-    public void ReadNow() => Apply(Read());
-
-    public void Dispose()
-    {
-        if (_disposed) return;
-        _disposed = true;
-        _timer.Stop();
-        if (!_started) return;
-        try
-        {
-            Connectivity.NetworkInformation.NetworkStatusChanged -= OnStatusChanged;
-        }
-        catch
-        {
-            // Nothing to undo if Windows never accepted the subscription.
-        }
-    }
-
-    // Windows calls this on one of its own threads.
-    private void OnStatusChanged(object? sender) => _dispatcher.BeginInvoke(new Action(ReadSoon));
-
-    /// <summary>Asking Windows can take a moment, so it is done off the UI thread.</summary>
-    private async void ReadSoon()
-    {
-        if (_disposed) return;
-        if (_reading)
-        {
-            // Asked while a look is under way: what that look finds can already be out of date (changes come in
-            // bursts), and the timer may not look for minutes. So one more look follows it.
-            _again = true;
-            return;
-        }
-        _reading = true;
-        try
-        {
-            var state = await Task.Run(Read);
-            if (!_disposed) Apply(state);
-        }
-        catch (Exception ex)
-        {
-            Log.Warn("Could not read the network state: " + ex.Message);
-        }
-        finally
-        {
-            _reading = false;
-            if (_again)
+            _heard = heard;
+            try
             {
-                _again = false;
-                ReadSoon();
+                Connectivity.NetworkInformation.NetworkStatusChanged += OnStatusChanged;
+                _status = true;
             }
+            catch (Exception ex)
+            {
+                Log.Warn("Windows will not announce changes of the network's status, so it is looked at every 30 s: " + ex.Message);
+            }
+            return _status;
         }
-    }
 
-    private void Apply(NetworkState state)
-    {
-        if (state == State) return;
-        State = state;
-        SetPace();
-        Log.Info("Network: " + state.Description);
-        Changed?.Invoke();
-    }
+        public void Stop()
+        {
+            _heard = null;
+            if (_status)
+            {
+                try
+                {
+                    Connectivity.NetworkInformation.NetworkStatusChanged -= OnStatusChanged;
+                }
+                catch
+                {
+                    // Nothing more to undo.
+                }
+            }
+            _status = false;
+        }
 
-    /// <summary>The short time between looks only where the timer is all there is: on Wi-Fi, or with no announcements.</summary>
-    private void SetPace()
-    {
-        var pace = !_announced || State.Kind == NetworkKind.WiFi ? OnWiFi : Otherwise;
-        if (_timer.Interval != pace) _timer.Interval = pace;
+        // Called on one of Windows' threads.
+        private void OnStatusChanged(object? sender) => _heard?.Invoke();
     }
 
     private static NetworkState Read()

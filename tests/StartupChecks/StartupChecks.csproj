@@ -17,5 +17,6 @@
     <Compile Include="../../src/UiWatch.cs" Link="UiWatch.cs" />
     <Compile Include="../../src/UiStep.cs" Link="UiStep.cs" />
     <Compile Include="../../src/Interop/WaitChain.cs" Link="WaitChain.cs" />
+    <Compile Include="../../src/NetworkWatcher.cs" Link="NetworkWatcher.cs" />
   </ItemGroup>
 </Project>

@@ -227,7 +227,7 @@ internal sealed class ShellHost : IDisposable
 
     public WeatherService Weather { get; } = new();
 
-    public NetworkWatcher Network { get; } = new();
+    public NetworkWatcher Network { get; } = WindowsNetwork.Watcher();
 
     /// <summary>Looks for new versions of ClearStart. It waits a few minutes after the start before it asks.</summary>
     public UpdateService Updates { get; }
