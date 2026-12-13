@@ -109,13 +109,22 @@ ClearStart runs. ClearStart never puts its entry over another shell value. It al
 entry off in two cases:
 
 - **ClearStart starts and finds the entry gone.** That keeps the loader's answer to a failed
-  sign-in. The log says that early startup stays off.
+  sign-in. The log says that early startup stays off. The loader gives the same answer when the
+  ClearStart it started is ended by force or crashes, hours into a session as much as at sign-in.
+  On one PC with 0.21.0 that copy was ended by force, and the next sign-in started no ClearStart:
+  turning early startup on had taken the ordinary startup entry away. After 0.21.0, a ClearStart
+  that starts and finds the entry gone, with its record still there and no other shell set, turns
+  the ordinary **Start with Windows** on in its place, and the log says so. It does not when
+  Windows is already set to start a copy. Early startup itself stays off until it is turned on
+  again, in Setup or with the command above. If no ClearStart starts before the next sign-in,
+  nothing starts it at that sign-in either: start it once by hand.
 - **The loader started this ClearStart.** The loader is watching that copy and the Explorer it
   started, and takes that Explorer closing for a failure. What then happens to that copy, and
   whether early startup stays on, has not been tested, and this change does not cover it.
 
 Putting the entry back has been checked on made-up values only. No Explorer restart has been run
-with it on a real desktop yet.
+with it on a real desktop yet. Turning Start with Windows on in its place has been checked on
+made-up values only as well.
 
 After approved testing, turn off early startup before moving/deleting its folder:
 
