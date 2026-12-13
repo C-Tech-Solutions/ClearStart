@@ -117,9 +117,15 @@ internal static class AutoStart
     /// under the startup lock.
     /// </summary>
     /// <returns>True if it was set; false if Windows was already set to start a copy.</returns>
+    /// <exception cref="Exception">The sign-in task could not be read, or no startup entry could be written.</exception>
     internal static bool TurnOnInPlaceOfEarlyStartup()
     {
-        if (Target != null) return false;
+        // As Target, but a sign-in task that cannot be read is an error here and not "no task". Nobody asked for this
+        // change, so it is made only once it is known that Windows starts no copy; the caller tries again at the
+        // next start.
+        string? starts = EarlyStartup.Target
+            ?? (ReadTask(throwOnError: true) is { } task ? task.Program : RunEntryTarget());
+        if (starts != null) return false;
         SetCore(true);
         return true;
     }

@@ -226,7 +226,7 @@ internal static class EarlyStartup
     /// startup entry away: has Windows start this copy the ordinary way instead, and says so in the log. Under the
     /// startup lock.
     /// </summary>
-    /// <returns>False if no startup entry could be written (logged).</returns>
+    /// <returns>False if Windows' startup entries could not be read or written (logged).</returns>
     private static bool FallBack()
     {
         const string why = WentWhileAway + ". Its loader turns it off when the ClearStart it started is ended by force " +
@@ -240,7 +240,7 @@ internal static class EarlyStartup
         }
         catch (Exception ex)
         {
-            Log.Warn(why + "Start with Windows could not be turned on in its place, so nothing starts ClearStart at " +
+            Log.Warn(why + "Start with Windows could not be turned on in its place, so ClearStart may not start at " +
                 "the next sign-in. The next time ClearStart starts, it tries again: " + ex.Message);
             return false;
         }

@@ -115,9 +115,11 @@ entry off in two cases:
   turning early startup on had taken the ordinary startup entry away. After 0.21.0, a ClearStart
   that starts and finds the entry gone, with its record still there and no other shell set, turns
   the ordinary **Start with Windows** on in its place, and the log says so. It does not when
-  Windows is already set to start a copy. Early startup itself stays off until it is turned on
-  again, in Setup or with the command above. If no ClearStart starts before the next sign-in,
-  nothing starts it at that sign-in either: start it once by hand.
+  Windows is already set to start a copy. If Windows' startup entries cannot be read or written
+  at that start, nothing is changed, the log says so, and the next ClearStart to start tries
+  again. Early startup itself stays off until it is turned on again, in Setup or with the
+  command above. If no ClearStart starts before the next sign-in, nothing starts it at that
+  sign-in either: start it once by hand.
 - **The loader started this ClearStart.** The loader is watching that copy and the Explorer it
   started, and takes that Explorer closing for a failure. What then happens to that copy, and
   whether early startup stays on, has not been tested, and this change does not cover it.
