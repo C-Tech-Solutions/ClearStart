@@ -242,30 +242,42 @@ internal static class Program
         Check(PinFor(AppKey.ForWindow("electron.app.Termius", termiusExe, null), steam, termius) == termius,
             "A window must still go on its pin by program file when the app IDs disagree");
 
-        // Windows with no pin: a program's windows share one button, also when Windows could be asked about only some,
-        // in either order; two apps of one program file that Windows names apart get a button each.
+        // Windows with no pin, grouped all at once, so the order they come in changes nothing.
         string editor = @"C:\Apps\Editor\Editor.exe";
         string editorId = ProgramFilesX86 + @"\Apps\Editor\Editor.exe";
         var named = AppKey.ForWindow(editorId, editor, null);
         var unnamed = AppKey.ForWindow(null, editor, null);
-        var namedFirst = new AppGroups<string>();
-        namedFirst.Add(named, "editor");
-        Check(namedFirst.Find(unnamed) == "editor", "A window Windows could not be asked about must join its program's button");
-        Check(namedFirst.Find(named) == "editor", "A program's windows must share a button");
-        var unnamedFirst = new AppGroups<string>();
-        unnamedFirst.Add(unnamed, "editor");
-        Check(unnamedFirst.Find(named) == "editor", "A named window must join its program's button that went unnamed");
+        foreach (var order in new[] { new[] { named, unnamed }, new[] { unnamed, named } })
+        {
+            var groups = AppGroups.Assign(order);
+            Check(groups[0] == groups[1], "A program's windows must share a button, also one Windows could not be asked about");
+        }
 
         string chrome = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
         var browser = AppKey.ForWindow("Chrome", chrome, null);
         var webApp = AppKey.ForWindow("Chrome._crx_abcdefghijklmnop", chrome, null);
-        var apps = new AppGroups<string>();
-        apps.Add(browser, "browser");
-        Check(apps.Find(webApp) == null, "A web app must not join its browser's button");
-        apps.Add(webApp, "web app");
-        Check(apps.Find(browser) == "browser" && apps.Find(webApp) == "web app", "Each app must keep its own button");
-        Check(apps.Find(AppKey.ForWindow(null, chrome, null)) == null,
-            "A window Windows could not be asked about must not guess between two apps of its program");
+        var ownIdOnly = AppKey.ForWindow(null, chrome, "Chrome._crx_qrstuvwxyzabcdef");
+        var plainChrome = AppKey.ForWindow(null, chrome, null);
+        foreach (var order in new[]
+        {
+            new[] { browser, plainChrome, webApp, ownIdOnly },
+            new[] { plainChrome, ownIdOnly, webApp, browser },
+        })
+        {
+            var groups = AppGroups.Assign(order);
+            string Of(List<string> keys) => groups[Array.IndexOf(order, keys)];
+            Check(Of(browser) != Of(webApp), "A web app must not join its browser's button");
+            Check(Of(ownIdOnly) != Of(browser) && Of(ownIdOnly) != Of(webApp),
+                "A window must go by the app ID it names itself when Windows gives none");
+            Check(Of(plainChrome) != Of(browser) && Of(plainChrome) != Of(webApp),
+                "A window with no app ID must not be guessed onto one of two apps of its program");
+        }
+
+        // One app's windows drawn by two programs: the same app ID, wherever it stands among their keys.
+        var mainWindow = AppKey.ForWindow("Example.App", @"C:\Apps\Example\Main.exe", null);
+        var helperWindow = AppKey.ForWindow(null, @"C:\Apps\Example\Helper.exe", "example.app");
+        var shared = AppGroups.Assign([helperWindow, mainWindow]);
+        Check(shared[0] == shared[1], "Windows naming one app must share a button, whatever their programs");
 
         // The first pin to name a key keeps it.
         var secondSteam = Pin("apps:" + SteamId);

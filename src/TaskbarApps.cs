@@ -272,7 +272,7 @@ internal sealed class TaskbarApps : IDisposable
             var order = new List<AppButton>();
             var members = new Dictionary<AppButton, List<ApplicationWindow>>();
             var claims = new AppClaims<AppButton>();
-            var unpinned = new AppGroups<AppButton>();
+            var unpinned = new List<(ApplicationWindow Window, List<string> Keys)>();
             var next = new Dictionary<string, AppButton>(StringComparer.OrdinalIgnoreCase);
 
             AppButton Use(string key, PinnedItem? pin)
@@ -313,9 +313,9 @@ internal sealed class TaskbarApps : IDisposable
                     button = claims.OwnerOf(keys);
                     if (button == null)
                     {
-                        // No pin takes it: it goes by Windows' app ID onto a button of its app's (see AppGroups).
-                        button = unpinned.Find(keys) ?? Use("app:" + keys[0], null);
-                        unpinned.Add(keys, button);
+                        // No pin takes it: it is grouped with the others no pin takes, below.
+                        unpinned.Add((window, keys));
+                        continue;
                     }
                 }
                 else
@@ -323,6 +323,14 @@ internal sealed class TaskbarApps : IDisposable
                     button = Use("window:" + window.Handle, null);
                 }
                 members[button].Add(window);
+            }
+
+            // All at once, so a window's button does not depend on which windows came before it (see AppGroups). The
+            // buttons still come in the order of their first windows.
+            var groups = AppGroups.Assign(unpinned.Select(item => (IReadOnlyList<string>)item.Keys).ToList());
+            for (int i = 0; i < unpinned.Count; i++)
+            {
+                members[Use("app:" + groups[i], null)].Add(unpinned[i].Window);
             }
 
             _buttons = next;
