@@ -26,29 +26,50 @@ namespace ClearStart
         public PinSettings Taskbar { get; } = new();
         public PinSettings StartMenu { get; } = new();
     }
-    internal enum TileSize { Medium, Small, Wide, Large }
+    public enum TileSize { Medium, Small, Wide, Large }
+    public sealed class TilePlace
+    {
+        public double Column { get; set; }
+        public double Row { get; set; }
+    }
     internal sealed class PinSettings
     {
         public List<string>? Pinned { get; set; }
         public List<PinFolderEntry>? PinFolders { get; set; }
         public Dictionary<string, TileSize>? TileSizes { get; set; }
+        public Dictionary<string, TilePlace?>? TilePlaces { get; set; }
+        public bool PinsPerMonitor { get; set; }
+        public void FitStartPins(IReadOnlyCollection<string> pinned, IEnumerable<IReadOnlyCollection<string>> folders) { }
+        public void ShowStartPinsEverywhere(IReadOnlyCollection<string> pins) { }
     }
     internal sealed class PinFolderEntry
     {
         public string Name { get; set; } = "";
         public List<string> Items { get; set; } = new();
         public TileSize Size { get; set; }
+        public TilePlace? Place { get; set; }
     }
-    internal static class ShellLink { public static string? TargetOf(string path) => path; }
+    // A shortcut points at itself and gives no app ID, unless a check says otherwise.
+    internal static class ShellLink
+    {
+        public static readonly Dictionary<string, string?> Targets = new(StringComparer.OrdinalIgnoreCase);
+        public static readonly Dictionary<string, string> AppIds = new(StringComparer.OrdinalIgnoreCase);
+        public static string? TargetOf(string path) => Targets.TryGetValue(path, out var target) ? target : path;
+        public static string? AppIdOf(string path) => AppIds.TryGetValue(path, out var id) ? id : null;
+    }
+    // Stands in for Windows' app resolver: it knows only what a check tells it.
+    internal static class AppResolver
+    {
+        public static readonly Dictionary<string, string> Shortcuts = new(StringComparer.OrdinalIgnoreCase);
+        public static readonly Dictionary<string, string> Programs = new(StringComparer.OrdinalIgnoreCase);
+        public static string? ForShortcut(string path) => Shortcuts.TryGetValue(path, out var id) ? id : null;
+        public static string? ForProgram(string path) => Programs.TryGetValue(path, out var id) ? id : null;
+    }
+    internal static class WindowsTaskbarPins { public static List<string> Read() => new(); }
     internal static class AppCatalog
     {
         public const string AppsFolderPrefix = "apps:";
-        public static string? FileOf(string path) => path;
-    }
-    internal static class AppKey
-    {
-        public static string ForFile(string path) => "file:" + path;
-        public static string ForAppId(string id) => "id:" + id;
+        public static string? FileOf(string path) => path.StartsWith(AppsFolderPrefix, StringComparison.OrdinalIgnoreCase) ? null : path;
     }
     internal static class Log
     {

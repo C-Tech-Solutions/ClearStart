@@ -16,14 +16,6 @@ internal enum AppState
     Flashing,
 }
 
-/// <summary>The names under which a pin and a window are recognised as the same app.</summary>
-internal static class AppKey
-{
-    public static string ForFile(string path) => "file:" + path;
-
-    public static string ForAppId(string id) => "id:" + id;
-}
-
 /// <summary>
 /// One button on a taskbar: a pinned launcher, an app with open windows, or both at once.
 /// All of an app's windows sit behind its one button.
@@ -279,7 +271,7 @@ internal sealed class TaskbarApps : IDisposable
 
             var order = new List<AppButton>();
             var members = new Dictionary<AppButton, List<ApplicationWindow>>();
-            var byAppKey = new Dictionary<string, AppButton>(StringComparer.OrdinalIgnoreCase);
+            var claims = new AppClaims<AppButton>();
             var next = new Dictionary<string, AppButton>(StringComparer.OrdinalIgnoreCase);
 
             AppButton Use(string key, PinnedItem? pin)
@@ -301,11 +293,7 @@ internal sealed class TaskbarApps : IDisposable
             {
                 if (_showsPin != null && !_showsPin(pin)) continue;
                 var button = Use("pin:" + pin.Path, pin);
-                if (!_combine) continue;
-                foreach (string key in pin.AppKeys)
-                {
-                    byAppKey.TryAdd(key, button);
-                }
+                if (_combine) claims.Claim(pin.AppKeys, button);
             }
 
             foreach (var window in windows)
@@ -321,14 +309,11 @@ internal sealed class TaskbarApps : IDisposable
                 if (_combine)
                 {
                     var keys = KeysOf(window);
-                    foreach (string key in keys)
-                    {
-                        if (byAppKey.TryGetValue(key, out button)) break;
-                    }
+                    button = claims.OwnerOf(keys);
                     if (button == null)
                     {
                         button = Use("app:" + keys[0], null);
-                        byAppKey[keys[0]] = button;
+                        claims.Give(keys[0], button);
                     }
                 }
                 else
@@ -384,36 +369,65 @@ internal sealed class TaskbarApps : IDisposable
     // The app id of the Store app a window's program is, for a window that names none itself. Asked once a window.
     private static readonly ConditionalWeakTable<ApplicationWindow, string> PackageIds = new();
 
+    // Windows' own app ID for a window, with the ID the window named itself when it was asked: a window that names one
+    // later (some programs do once the window is up) is asked again, since that changes the answer.
+    private sealed class Resolved
+    {
+        public bool Asked;
+        public string? OwnId;
+        public string? Id;
+    }
+
+    private static readonly ConditionalWeakTable<ApplicationWindow, Resolved> ResolvedIds = new();
+
     /// <summary>
-    /// A window's program file and/or app id; the first one names its group when no pin claims it. A window that names
-    /// no app id itself has that of the Store app its program is, if it is one, as on Windows' taskbar: so a Store
-    /// desktop app goes under its pin from the app list.
+    /// A window's keys, the one that tells most first (see <see cref="AppKey.ForWindow"/>); the first one names its
+    /// group when no pin claims it. Windows' own app ID for the window comes first, so a window goes on the pin it
+    /// would go on in Windows' taskbar: Steam's, which a helper program draws, and an app such as Discord that gives
+    /// its program an app ID rather than its windows. A window that names no app ID itself has that of the Store app
+    /// its program is, if it is one, as on Windows' taskbar: so a Store desktop app goes under its pin from the app
+    /// list.
     /// </summary>
     internal static List<string> KeysOf(ApplicationWindow window)
     {
-        var keys = new List<string>(2);
+        List<string>? keys = null;
         try
         {
             string? file = window.IsUWP ? null : window.WinFileName;
-            if (!string.IsNullOrEmpty(file)) keys.Add(AppKey.ForFile(file));
 
-            string? id = window.AppUserModelID;
-            if (string.IsNullOrEmpty(id))
+            string? ownId = window.AppUserModelID;
+            if (string.IsNullOrEmpty(ownId))
             {
-                id = PackageIds.GetValue(window, of =>
+                ownId = PackageIds.GetValue(window, of =>
                 {
                     uint processId = of.ProcId ?? 0;
                     if (processId == 0) Native.GetWindowThreadProcessId(of.Handle, out processId);
                     return Native.PackageAppIdOf(processId) ?? "";
                 });
             }
-            if (!string.IsNullOrEmpty(id)) keys.Add(AppKey.ForAppId(id));
+
+            keys = AppKey.ForWindow(ResolvedIdOf(window, ownId), file, ownId);
         }
         catch
         {
             // Some windows belong to processes that cannot be asked; they get a button of their own.
         }
-        if (keys.Count == 0) keys.Add("window:" + window.Handle);
+        if (keys == null || keys.Count == 0) keys = new List<string> { "window:" + window.Handle };
         return keys;
+    }
+
+    private static string? ResolvedIdOf(ApplicationWindow window, string? ownId)
+    {
+        var resolved = ResolvedIds.GetValue(window, _ => new Resolved());
+        lock (resolved)
+        {
+            if (!resolved.Asked || !string.Equals(resolved.OwnId, ownId, StringComparison.Ordinal))
+            {
+                resolved.Id = AppResolver.ForWindow(window.Handle);
+                resolved.OwnId = ownId;
+                resolved.Asked = true;
+            }
+            return resolved.Id;
+        }
     }
 }

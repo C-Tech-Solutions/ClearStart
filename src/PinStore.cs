@@ -92,7 +92,10 @@ internal sealed class PinnedItem : IStartTile, INotifyPropertyChanged
     /// <summary>The program file this pin starts, if it starts one (Store apps do not).</summary>
     public string? TargetFile => Resolve().TargetFile;
 
-    /// <summary>What identifies this pin's app among the open windows, so they can share one button.</summary>
+    /// <summary>
+    /// What identifies this pin's app among the open windows, so they can share one button: the app IDs it has (its
+    /// own, and the one Windows' taskbar knows it by) and the program file it starts.
+    /// </summary>
     public IReadOnlyList<string> AppKeys => Resolve().AppKeys;
 
     private Resolution Resolve()
@@ -128,17 +131,30 @@ internal sealed class PinnedItem : IStartTile, INotifyPropertyChanged
                 if (appId == null && string.Equals(targetFile, explorer, StringComparison.OrdinalIgnoreCase))
                     appId = FileExplorerAppId;
                 if (appId != null) keys.Add(AppKey.ForAppId(appId));
+
+                // Windows' own answer: the app ID its taskbar puts windows on this shortcut by. It knows what the
+                // shortcut does not say, such as the ID Windows works out for a program that names none.
+                if (AppResolver.ForShortcut(Path) is { } resolved) AppKey.Add(keys, AppKey.ForAppId(resolved));
+            }
+            else if (Path.StartsWith(AppCatalog.AppsFolderPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                // An app from the app list is named by its app ID there, desktop programs included, and Windows' taskbar
+                // puts its windows on it by that ID.
+                targetFile = AppCatalog.FileOf(Path);
+                string appId = Path[AppCatalog.AppsFolderPrefix.Length..];
+                if (appId.Length > 0) keys.Add(AppKey.ForAppId(appId));
             }
             else
             {
                 targetFile = AppCatalog.FileOf(Path);
-                if (targetFile == null && Path.StartsWith(AppCatalog.AppsFolderPrefix, StringComparison.OrdinalIgnoreCase))
+                if (targetFile != null && targetFile.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
+                    AppResolver.ForProgram(targetFile) is { } resolved)
                 {
-                    keys.Add(AppKey.ForAppId(Path[AppCatalog.AppsFolderPrefix.Length..]));
+                    keys.Add(AppKey.ForAppId(resolved));
                 }
             }
 
-            if (!string.IsNullOrEmpty(targetFile)) keys.Add(AppKey.ForFile(targetFile));
+            if (!string.IsNullOrEmpty(targetFile)) AppKey.Add(keys, AppKey.ForFile(targetFile));
             return new Resolution(targetFile, keys.ToArray());
         }
         catch (Exception ex)
