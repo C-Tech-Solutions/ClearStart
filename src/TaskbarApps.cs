@@ -333,6 +333,14 @@ internal sealed class TaskbarApps : IDisposable
                 members[Use("app:" + groups[i], null)].Add(unpinned[i].Window);
             }
 
+            // A button this pass did not keep (its key changed, say when the last window naming its app closed and a
+            // window of its program went to a button of the program's own) lets its windows go, so a preview still
+            // showing it closes instead of offering windows it no longer has.
+            foreach (var retired in _buttons.Values.Except(next.Values))
+            {
+                retired.Update(new List<ApplicationWindow>());
+            }
+
             _buttons = next;
             foreach (var button in order)
             {
