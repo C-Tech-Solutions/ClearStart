@@ -60,3 +60,55 @@ internal sealed class AppClaims<T> where T : class
         return null;
     }
 }
+
+/// <summary>
+/// Which button a window that no pin takes goes on. Windows' app ID decides, as on Explorer's taskbar: two apps that
+/// share a program file but that Windows names apart (two web apps of one browser) get a button each. A window Windows
+/// named no app for goes by its program file instead, onto the one button its program has; and a named window joins
+/// the button of a window of its program that went unnamed, so a program's windows stay together when Windows could be
+/// asked about only some of them.
+/// </summary>
+internal sealed class AppGroups<T> where T : class
+{
+    private readonly Dictionary<string, T> _byFirstKey = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<T>> _byFile = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<T> _known = new();
+    private readonly HashSet<T> _unnamed = new();
+
+    /// <summary>The button for a window with these keys (from <see cref="AppKey.ForWindow"/>), or null for a new one.</summary>
+    public T? Find(IReadOnlyList<string> keys)
+    {
+        if (keys.Count == 0) return null;
+        if (_byFirstKey.TryGetValue(keys[0], out var group)) return group;
+        if (FileOf(keys) is not { } file || !_byFile.TryGetValue(file, out var groups) || groups.Count != 1) return null;
+        var only = groups[0];
+        return !IsNamed(keys) || _unnamed.Contains(only) ? only : null;
+    }
+
+    /// <summary>Puts a window with these keys on this button, new or found.</summary>
+    public void Add(IReadOnlyList<string> keys, T group)
+    {
+        if (keys.Count == 0) return;
+        bool named = IsNamed(keys);
+        if (_known.Add(group))
+        {
+            if (!named) _unnamed.Add(group);
+        }
+        else if (named)
+        {
+            _unnamed.Remove(group);
+        }
+        _byFirstKey.TryAdd(keys[0], group);
+        if (FileOf(keys) is { } file)
+        {
+            if (!_byFile.TryGetValue(file, out var groups)) _byFile[file] = groups = new List<T>();
+            if (!groups.Contains(group)) groups.Add(group);
+        }
+    }
+
+    // A window's keys start with an app ID when Windows (or the window) named its app.
+    private static bool IsNamed(IReadOnlyList<string> keys) => keys[0].StartsWith("id:", StringComparison.Ordinal);
+
+    private static string? FileOf(IReadOnlyList<string> keys) =>
+        keys.FirstOrDefault(key => key.StartsWith("file:", StringComparison.Ordinal));
+}

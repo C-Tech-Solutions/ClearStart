@@ -272,6 +272,7 @@ internal sealed class TaskbarApps : IDisposable
             var order = new List<AppButton>();
             var members = new Dictionary<AppButton, List<ApplicationWindow>>();
             var claims = new AppClaims<AppButton>();
+            var unpinned = new AppGroups<AppButton>();
             var next = new Dictionary<string, AppButton>(StringComparer.OrdinalIgnoreCase);
 
             AppButton Use(string key, PinnedItem? pin)
@@ -312,10 +313,9 @@ internal sealed class TaskbarApps : IDisposable
                     button = claims.OwnerOf(keys);
                     if (button == null)
                     {
-                        // A button of its own claims every key of the window, so its program's other windows join
-                        // it, also one Windows could not be asked about.
-                        button = Use("app:" + keys[0], null);
-                        claims.Claim(keys, button);
+                        // No pin takes it: it goes by Windows' app ID onto a button of its app's (see AppGroups).
+                        button = unpinned.Find(keys) ?? Use("app:" + keys[0], null);
+                        unpinned.Add(keys, button);
                     }
                 }
                 else

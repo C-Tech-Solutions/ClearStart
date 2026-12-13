@@ -242,15 +242,30 @@ internal static class Program
         Check(PinFor(AppKey.ForWindow("electron.app.Termius", termiusExe, null), steam, termius) == termius,
             "A window must still go on its pin by program file when the app IDs disagree");
 
-        // Windows with no pin: a program's windows share one button, also when Windows could be asked about only some.
-        var unpinned = new AppClaims<string>();
+        // Windows with no pin: a program's windows share one button, also when Windows could be asked about only some,
+        // in either order; two apps of one program file that Windows names apart get a button each.
         string editor = @"C:\Apps\Editor\Editor.exe";
         string editorId = ProgramFilesX86 + @"\Apps\Editor\Editor.exe";
-        var first = AppKey.ForWindow(editorId, editor, null);
-        unpinned.Claim(first, "editor");
-        Check(unpinned.OwnerOf(AppKey.ForWindow(null, editor, null)) == "editor",
-            "A window Windows could not be asked about must join its program's button");
-        Check(unpinned.OwnerOf(AppKey.ForWindow(editorId, editor, null)) == "editor", "A program's windows must share a button");
+        var named = AppKey.ForWindow(editorId, editor, null);
+        var unnamed = AppKey.ForWindow(null, editor, null);
+        var namedFirst = new AppGroups<string>();
+        namedFirst.Add(named, "editor");
+        Check(namedFirst.Find(unnamed) == "editor", "A window Windows could not be asked about must join its program's button");
+        Check(namedFirst.Find(named) == "editor", "A program's windows must share a button");
+        var unnamedFirst = new AppGroups<string>();
+        unnamedFirst.Add(unnamed, "editor");
+        Check(unnamedFirst.Find(named) == "editor", "A named window must join its program's button that went unnamed");
+
+        string chrome = @"C:\Program Files\Google\Chrome\Application\chrome.exe";
+        var browser = AppKey.ForWindow("Chrome", chrome, null);
+        var webApp = AppKey.ForWindow("Chrome._crx_abcdefghijklmnop", chrome, null);
+        var apps = new AppGroups<string>();
+        apps.Add(browser, "browser");
+        Check(apps.Find(webApp) == null, "A web app must not join its browser's button");
+        apps.Add(webApp, "web app");
+        Check(apps.Find(browser) == "browser" && apps.Find(webApp) == "web app", "Each app must keep its own button");
+        Check(apps.Find(AppKey.ForWindow(null, chrome, null)) == null,
+            "A window Windows could not be asked about must not guess between two apps of its program");
 
         // The first pin to name a key keeps it.
         var secondSteam = Pin("apps:" + SteamId);
