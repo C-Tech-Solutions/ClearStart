@@ -270,17 +270,25 @@ internal sealed class LaunchWatch
         _dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(Check));
     }
 
-    // The latest launch the window belongs to.
+    // The latest launch the window belongs to by what it says of itself; only if none, the latest by the program it
+    // says starts it, so a helper's window goes with the helper's own launch rather than a later one of its parent.
     private Opening? Match(IReadOnlyList<string> keys)
     {
-        for (int i = _openings.Count - 1; i >= 0; i--)
+        int telling = WindowKeys.TellingOf(keys);
+        return Match(keys.Take(telling).ToList()) ?? Match(keys.Skip(telling).ToList());
+
+        Opening? Match(List<string> some)
         {
-            foreach (string key in keys)
+            if (some.Count == 0) return null;
+            for (int i = _openings.Count - 1; i >= 0; i--)
             {
-                if (_openings[i].Keys.Contains(key, StringComparer.OrdinalIgnoreCase)) return _openings[i];
+                foreach (string key in some)
+                {
+                    if (_openings[i].Keys.Contains(key, StringComparer.OrdinalIgnoreCase)) return _openings[i];
+                }
             }
+            return null;
         }
-        return null;
     }
 
     /// <summary>

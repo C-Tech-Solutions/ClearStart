@@ -177,6 +177,7 @@ internal sealed class TaskbarApps : IDisposable
     private Dictionary<string, AppButton> _buttons = new(StringComparer.OrdinalIgnoreCase);
     private int _queued;
     private bool _disposed;
+    private DispatcherTimer? _relaunchTimer;
 
     /// <param name="monitor">Only windows on this monitor are listed; zero lists the windows of every monitor.</param>
     /// <param name="combine">One button per app (true) or one per window (false).</param>
@@ -209,6 +210,7 @@ internal sealed class TaskbarApps : IDisposable
         _disposed = true;
         _host.TaskView.CollectionChanged -= Source_Changed;
         _host.Pins.Taskbar.CollectionChanged -= Source_Changed;
+        _relaunchTimer?.Stop();
         foreach (var window in _watched)
         {
             window.PropertyChanged -= Window_Changed;
@@ -325,6 +327,8 @@ internal sealed class TaskbarApps : IDisposable
                 members[button].Add(window);
             }
 
+            if (_combine && windows.Any(AwaitsRelaunch)) LookAgainForRelaunch();
+
             // All at once, so a window's button does not depend on which windows came before it (see AppGroups). The
             // buttons still come in the order of their first windows.
             var groups = AppGroups.Assign(unpinned.Select(item => (IReadOnlyList<string>)item.Keys).ToList());
@@ -370,6 +374,26 @@ internal sealed class TaskbarApps : IDisposable
         }
     }
 
+    // A window that has said no relaunch command yet may set one in its first seconds, with nothing else about it
+    // changing: the bar looks again once it can be asked again, rather than waiting for some other change.
+    private void LookAgainForRelaunch()
+    {
+        if (_disposed) return;
+        if (_relaunchTimer == null)
+        {
+            _relaunchTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
+            {
+                Interval = TimeSpan.FromMilliseconds(RelaunchRetryMilliseconds + 100),
+            };
+            _relaunchTimer.Tick += (_, _) =>
+            {
+                _relaunchTimer.Stop();
+                Queue();
+            };
+        }
+        if (!_relaunchTimer.IsEnabled) _relaunchTimer.Start();
+    }
+
     private void Watch(List<ApplicationWindow> windows)
     {
         var current = new HashSet<ApplicationWindow>(windows);
@@ -397,11 +421,14 @@ internal sealed class TaskbarApps : IDisposable
         public string? Id;
         public string? Relaunch;
         public long RelaunchReadAt;
+        public long FirstAskedAt;
     }
 
     // How long a window that said no relaunch command waits before it is asked again: a program may set one after the
-    // window is up, and without its own app ID changing.
+    // window is up, and without its own app ID changing. It is asked only in the window's first seconds, since most
+    // windows never set one, and asking every window for good would keep the bar busy.
     private const long RelaunchRetryMilliseconds = 2000;
+    private const long RelaunchWaitMilliseconds = 30000;
 
     private static readonly ConditionalWeakTable<ApplicationWindow, Resolved> ResolvedIds = new();
 
@@ -432,8 +459,15 @@ internal sealed class TaskbarApps : IDisposable
         });
         var resolved = ResolvedOf(window, ownId);
 
-        var keys = AppKey.ForWindow(resolved.Id, file, ownId, resolved.Relaunch);
-        if (keys.Count == 0) keys.Add("window:" + window.Handle);
+        var keys = new WindowKeys(AppKey.ForWindow(resolved.Id, file, ownId, resolved.Relaunch))
+        {
+            Telling = AppKey.ForWindow(resolved.Id, file, ownId).Count,
+        };
+        if (keys.Count == 0)
+        {
+            keys.Add("window:" + window.Handle);
+            keys.Telling = 1;
+        }
         return keys;
     }
 
@@ -460,14 +494,27 @@ internal sealed class TaskbarApps : IDisposable
             {
                 resolved.Id = Read(() => AppResolver.ForWindow(window.Handle));
                 resolved.OwnId = ownId;
+                if (!resolved.Asked) resolved.FirstAskedAt = now;
                 resolved.Asked = true;
             }
-            if (fresh || resolved.Relaunch == null && now - resolved.RelaunchReadAt >= RelaunchRetryMilliseconds)
+            if (fresh || resolved.Relaunch == null && now - resolved.RelaunchReadAt >= RelaunchRetryMilliseconds &&
+                now - resolved.FirstAskedAt < RelaunchWaitMilliseconds)
             {
                 resolved.Relaunch = Read(() => AppKey.ForRelaunch(WindowProperties.RelaunchCommandOf(window.Handle)));
                 resolved.RelaunchReadAt = now;
             }
             return (resolved.Id, resolved.Relaunch);
+        }
+    }
+
+    // Whether a window has said no relaunch command yet and is still in the seconds it may set one in.
+    private static bool AwaitsRelaunch(ApplicationWindow window)
+    {
+        if (!ResolvedIds.TryGetValue(window, out var resolved)) return false;
+        lock (resolved)
+        {
+            return resolved.Asked && resolved.Relaunch == null &&
+                Environment.TickCount64 - resolved.FirstAskedAt < RelaunchWaitMilliseconds;
         }
     }
 }

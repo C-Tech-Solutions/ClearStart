@@ -89,6 +89,23 @@ internal static class AppKey
 }
 
 /// <summary>
+/// A window's keys (see <see cref="AppKey.ForWindow"/>), with how many of them come from the window itself: the rest
+/// come only from the program it says starts it, a looser sign of whose window it is.
+/// </summary>
+internal sealed class WindowKeys : List<string>
+{
+    public WindowKeys(IEnumerable<string> keys) : base(keys)
+    {
+    }
+
+    public int Telling { get; set; }
+
+    /// <summary>How many of these keys come from the window itself: all of them, for keys that do not say.</summary>
+    public static int TellingOf(IReadOnlyList<string> keys) =>
+        keys is WindowKeys window ? Math.Clamp(window.Telling, 0, window.Count) : keys.Count;
+}
+
+/// <summary>
 /// Which button a window goes on: the pins first lay claim to every key of theirs, in their order, so the first pin
 /// to name a key keeps it. A window then goes to whatever claims the first of its keys that anything claims, so its
 /// most telling key decides before its looser ones.
