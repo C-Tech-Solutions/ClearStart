@@ -396,7 +396,12 @@ internal sealed class TaskbarApps : IDisposable
         public string? OwnId;
         public string? Id;
         public string? Relaunch;
+        public long RelaunchReadAt;
     }
+
+    // How long a window that said no relaunch command waits before it is asked again: a program may set one after the
+    // window is up, and without its own app ID changing.
+    private const long RelaunchRetryMilliseconds = 2000;
 
     private static readonly ConditionalWeakTable<ApplicationWindow, Resolved> ResolvedIds = new();
 
@@ -449,12 +454,18 @@ internal sealed class TaskbarApps : IDisposable
         var resolved = ResolvedIds.GetValue(window, _ => new Resolved());
         lock (resolved)
         {
-            if (!resolved.Asked || !string.Equals(resolved.OwnId, ownId, StringComparison.Ordinal))
+            long now = Environment.TickCount64;
+            bool fresh = !resolved.Asked || !string.Equals(resolved.OwnId, ownId, StringComparison.Ordinal);
+            if (fresh)
             {
                 resolved.Id = Read(() => AppResolver.ForWindow(window.Handle));
-                resolved.Relaunch = Read(() => AppKey.ForRelaunch(WindowProperties.RelaunchCommandOf(window.Handle)));
                 resolved.OwnId = ownId;
                 resolved.Asked = true;
+            }
+            if (fresh || resolved.Relaunch == null && now - resolved.RelaunchReadAt >= RelaunchRetryMilliseconds)
+            {
+                resolved.Relaunch = Read(() => AppKey.ForRelaunch(WindowProperties.RelaunchCommandOf(window.Handle)));
+                resolved.RelaunchReadAt = now;
             }
             return (resolved.Id, resolved.Relaunch);
         }

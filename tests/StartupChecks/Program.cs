@@ -301,6 +301,9 @@ internal static class Program
         // What a window is decides before what starts it: a window whose own program is pinned stays on that pin.
         Check(PinFor(AppKey.ForWindow(null, notepad, null, AppKey.ForRelaunch(SteamExe)), steamListed, notepadPin) == notepadPin,
             "A window must go on its own program's pin before the pin of what starts it");
+        var helperPin = Pin(helper);
+        Check(PinFor(steamWindow, steamListed, helperPin) == helperPin,
+            "A pin of the window's own program must win over an earlier pin of what starts it");
         Check(AppGroups.Assign([steamWindow])[0] == "id:" + steamClientId,
             "With no pin, Steam's windows must still group by the app ID they name");
 

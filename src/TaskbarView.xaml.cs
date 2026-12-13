@@ -865,9 +865,11 @@ public partial class TaskbarView : UserControl
     private PinnedItem? PinOf(ApplicationWindow? window)
     {
         if (window == null) return null;
-        var keys = TaskbarApps.KeysOf(window);
-        return _host.Pins.Taskbar.FirstOrDefault(pin =>
-            pin.AppKeys.Any(key => keys.Contains(key, StringComparer.OrdinalIgnoreCase)));
+        // The same rule the taskbar puts windows on pins by: the pins claim their keys in order, and the window's most
+        // telling key decides, so a pin of the program that starts a window never outranks the window's own.
+        var claims = new AppClaims<PinnedItem>();
+        foreach (var pin in _host.Pins.Taskbar) claims.Claim(pin.AppKeys, pin);
+        return claims.OwnerOf(TaskbarApps.KeysOf(window));
     }
 
     private static void CloseAll(List<ApplicationWindow> windows)
