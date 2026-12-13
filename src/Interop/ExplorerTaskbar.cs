@@ -360,20 +360,24 @@ internal static class ExplorerTaskbar
             // Without the list we simply accept every window of the right class.
         }
 
-        Native.EnumWindows((hwnd, _) =>
+        // By class, one window after the next, as the guard that hides them does. Not EnumWindows: it leaves out a
+        // window that Windows keeps in another band than the desktop's own, and Explorer's main taskbar has been seen
+        // in one (26300.10251, right after a Windows update). ClearStart then waited two minutes for a taskbar that
+        // was already there, and closing left that taskbar hidden.
+        var seen = new HashSet<IntPtr>();
+        foreach (string name in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
         {
-            string name = Native.ClassNameOf(hwnd);
-            bool primary = name == "Shell_TrayWnd";
-            if (primary || name == "Shell_SecondaryTrayWnd")
+            IntPtr hwnd = IntPtr.Zero;
+            // The order of the windows can change under the walk: one that comes round again ends it.
+            while ((hwnd = Native.FindWindowEx(IntPtr.Zero, hwnd, name, null)) != IntPtr.Zero && seen.Add(hwnd))
             {
                 Native.GetWindowThreadProcessId(hwnd, out uint pid);
                 if (explorerIds.Count == 0 || explorerIds.Contains(pid))
                 {
-                    result.Add((hwnd, primary));
+                    result.Add((hwnd, name == "Shell_TrayWnd"));
                 }
             }
-            return true;
-        }, IntPtr.Zero);
+        }
 
         return result;
     }
