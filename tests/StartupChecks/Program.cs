@@ -283,6 +283,39 @@ internal static class Program
         var secondSteam = Pin("apps:" + SteamId);
         Check(PinFor(AppKey.ForWindow(SteamId, helper, null), steam, secondSteam) == steam, "The first pin must keep a key");
 
+        // Steam as it really is (read on a live PC): its windows name themselves Valve.Steam.Client, which no pin has,
+        // and are drawn by steamwebhelper.exe, but they say steam.exe starts them again. Pinned from the app list, Steam
+        // is named by the ID Windows gives steam.exe, and its program file is steam.exe.
+        const string steamClientId = "Valve.Steam.Client";
+        AppCatalog.Files["apps:" + SteamId] = SteamExe;
+        var steamListed = Pin("apps:" + SteamId);
+        Check(steamListed.AppKeys.SequenceEqual(["id:" + SteamId, "file:" + SteamExe]),
+            "A desktop program pinned from the app list must carry its program file too");
+        var steamWindow = AppKey.ForWindow(steamClientId, helper, steamClientId, AppKey.ForRelaunch(SteamExe));
+        Check(steamWindow.SequenceEqual(["id:" + steamClientId, "file:" + helper, "file:" + SteamExe]),
+            "The program a window says starts it must come last, once");
+        Check(PinFor(steamWindow, steamListed) == steamListed, "Steam's window must go on Steam pinned from the app list");
+        Check(PinFor(steamWindow, steam) == steam, "Steam's window must go on a Steam shortcut");
+        Check(PinFor(AppKey.ForWindow(steamClientId, helper, steamClientId), steamListed) == null,
+            "Without the program it says starts it, Steam's window matches no pin: what the live check found");
+        // What a window is decides before what starts it: a window whose own program is pinned stays on that pin.
+        Check(PinFor(AppKey.ForWindow(null, notepad, null, AppKey.ForRelaunch(SteamExe)), steamListed, notepadPin) == notepadPin,
+            "A window must go on its own program's pin before the pin of what starts it");
+        Check(AppGroups.Assign([steamWindow])[0] == "id:" + steamClientId,
+            "With no pin, Steam's windows must still group by the app ID they name");
+
+        // Reading the command a window says it is started with: quoted or not, with arguments or not.
+        Check(AppKey.ForRelaunch(SteamExe) == "file:" + SteamExe, "An unquoted path with spaces must be read whole");
+        Check(AppKey.ForRelaunch("\"C:\\Users\\me\\AppData\\Local\\Discord\\Update.exe\" --processStart Discord.exe")
+              == @"file:C:\Users\me\AppData\Local\Discord\Update.exe", "A quoted path must be read without its arguments");
+        Check(AppKey.ForRelaunch(@"C:\Program Files\App\app.exe --flag") == @"file:C:\Program Files\App\app.exe",
+            "An unquoted path must be read without its arguments");
+        Check(AppKey.ForRelaunch(@"C:\Tools\my.exes\run.exe -x") == @"file:C:\Tools\my.exes\run.exe",
+            "A path must end at the .exe that ends a word");
+        Check(AppKey.ForRelaunch(@"shell:AppsFolder\" + XboxId) == "id:" + XboxId, "An app-list command must name the app");
+        Check(AppKey.ForRelaunch("notepad.exe") == null && AppKey.ForRelaunch(" ") == null &&
+              AppKey.ForRelaunch(@"C:\Docs\notes.txt") == null, "A command with no full program path must name nothing");
+
         Check(AppKey.ForWindow(XboxId, xboxExe, XboxId).SequenceEqual(["id:" + XboxId, "file:" + xboxExe]),
             "A window's keys must come once each, Windows' answer first");
         Check(AppKey.ForWindow(" ", null, "").Count == 0, "A window with nothing to go by has no keys");

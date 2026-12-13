@@ -387,13 +387,15 @@ internal sealed class TaskbarApps : IDisposable
     // The app id of the Store app a window's program is, for a window that names none itself. Asked once a window.
     private static readonly ConditionalWeakTable<ApplicationWindow, string> PackageIds = new();
 
-    // Windows' own app ID for a window, with the ID the window named itself when it was asked: a window that names one
-    // later (some programs do once the window is up) is asked again, since that changes the answer.
+    // Windows' own app ID for a window and the command the window says it is started again with, with the ID the
+    // window named itself when it was asked: a window that names one later (some programs do once the window is up,
+    // setting its relaunch command with it) is asked again, since that changes both answers.
     private sealed class Resolved
     {
         public bool Asked;
         public string? OwnId;
         public string? Id;
+        public string? Relaunch;
     }
 
     private static readonly ConditionalWeakTable<ApplicationWindow, Resolved> ResolvedIds = new();
@@ -401,10 +403,10 @@ internal sealed class TaskbarApps : IDisposable
     /// <summary>
     /// A window's keys, the one that tells most first (see <see cref="AppKey.ForWindow"/>); the first one names its
     /// group when no pin claims it. Windows' own app ID for the window comes first, so a window goes on the pin it
-    /// would go on in Windows' taskbar: Steam's, which a helper program draws, and an app such as Discord that gives
-    /// its program an app ID rather than its windows. A window that names no app ID itself has that of the Store app
-    /// its program is, if it is one, as on Windows' taskbar: so a Store desktop app goes under its pin from the app
-    /// list.
+    /// would go on in Windows' taskbar, as an app such as Discord that gives its program an app ID rather than its
+    /// windows does. A window that names no app ID itself has that of the Store app its program is, if it is one, as on
+    /// Windows' taskbar: so a Store desktop app goes under its pin from the app list. Last comes the program the window
+    /// says starts it again: Steam's windows, drawn by a helper program under an app ID no pin has, say steam.exe.
     /// </summary>
     internal static List<string> KeysOf(ApplicationWindow window)
     {
@@ -423,9 +425,9 @@ internal sealed class TaskbarApps : IDisposable
                 return Native.PackageAppIdOf(processId) ?? "";
             });
         });
-        string? resolvedId = Read(() => ResolvedIdOf(window, ownId));
+        var resolved = ResolvedOf(window, ownId);
 
-        var keys = AppKey.ForWindow(resolvedId, file, ownId);
+        var keys = AppKey.ForWindow(resolved.Id, file, ownId, resolved.Relaunch);
         if (keys.Count == 0) keys.Add("window:" + window.Handle);
         return keys;
     }
@@ -442,18 +444,19 @@ internal sealed class TaskbarApps : IDisposable
         }
     }
 
-    private static string? ResolvedIdOf(ApplicationWindow window, string? ownId)
+    private static (string? Id, string? Relaunch) ResolvedOf(ApplicationWindow window, string? ownId)
     {
         var resolved = ResolvedIds.GetValue(window, _ => new Resolved());
         lock (resolved)
         {
             if (!resolved.Asked || !string.Equals(resolved.OwnId, ownId, StringComparison.Ordinal))
             {
-                resolved.Id = AppResolver.ForWindow(window.Handle);
+                resolved.Id = Read(() => AppResolver.ForWindow(window.Handle));
+                resolved.Relaunch = Read(() => AppKey.ForRelaunch(WindowProperties.RelaunchCommandOf(window.Handle)));
                 resolved.OwnId = ownId;
                 resolved.Asked = true;
             }
-            return resolved.Id;
+            return (resolved.Id, resolved.Relaunch);
         }
     }
 }

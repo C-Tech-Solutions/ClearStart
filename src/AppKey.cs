@@ -10,6 +10,53 @@ internal static class AppKey
 
     public static string ForAppId(string id) => "id:" + id;
 
+    private const string AppsFolderCommand = "shell:AppsFolder\\";
+
+    /// <summary>
+    /// The key a window's relaunch command names: the program it starts ("file:"), or the app it opens from the app
+    /// list ("id:"); null for a command that names neither. Paths may be quoted or not (Steam's is not, though it has
+    /// spaces), and may be followed by arguments.
+    /// </summary>
+    public static string? ForRelaunch(string? command)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return null;
+        string text = Environment.ExpandEnvironmentVariables(command.Trim());
+
+        if (text.StartsWith(AppsFolderCommand, StringComparison.OrdinalIgnoreCase))
+        {
+            string id = text[AppsFolderCommand.Length..].Trim();
+            return id.Length > 0 ? ForAppId(id) : null;
+        }
+
+        string? program = null;
+        if (text.StartsWith('"'))
+        {
+            int end = text.IndexOf('"', 1);
+            if (end > 1) program = text[1..end];
+        }
+        else
+        {
+            // An unquoted path ends at the first ".exe" that the command ends with or follows with a space.
+            for (int at = text.IndexOf(".exe", StringComparison.OrdinalIgnoreCase); at >= 0;
+                 at = text.IndexOf(".exe", at + 1, StringComparison.OrdinalIgnoreCase))
+            {
+                int end = at + 4;
+                if (end == text.Length || char.IsWhiteSpace(text[end]))
+                {
+                    program = text[..end];
+                    break;
+                }
+            }
+        }
+
+        program = program?.Trim();
+        if (string.IsNullOrEmpty(program) || !program.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return null;
+        // Only a full path: a bare name says nothing about which program it is.
+        bool full = program.Length > 2 && char.IsLetter(program[0]) && program[1] == ':' && program[2] == '\\'
+                    || program.StartsWith(@"\\", StringComparison.Ordinal);
+        return full ? ForFile(program) : null;
+    }
+
     /// <summary>
     /// A window's keys, the one that tells most first, each once. Windows' own answer comes first: it is the ID
     /// Explorer's taskbar puts the window on a pin by, and it knows what the window itself may not say, such as an ID
@@ -19,12 +66,18 @@ internal static class AppKey
     /// <param name="resolvedId">Windows' app ID for the window, if it gave one.</param>
     /// <param name="file">The window's program file; none for a Store app's frame.</param>
     /// <param name="ownId">The app ID the window names itself, or else that of the Store package its program is.</param>
-    public static List<string> ForWindow(string? resolvedId, string? file, string? ownId)
+    /// <param name="relaunch">
+    /// The key of the command the window says it is started again with (<see cref="ForRelaunch"/>). It comes last:
+    /// a window whose app or program is pinned goes there, and only otherwise on the pin of what started it. Steam's
+    /// windows name an app ID no pin has and are drawn by a helper program, but say steam.exe starts them.
+    /// </param>
+    public static List<string> ForWindow(string? resolvedId, string? file, string? ownId, string? relaunch = null)
     {
-        var keys = new List<string>(3);
+        var keys = new List<string>(4);
         if (!string.IsNullOrWhiteSpace(resolvedId)) Add(keys, ForAppId(resolvedId));
         if (!string.IsNullOrWhiteSpace(file)) Add(keys, ForFile(file));
         if (!string.IsNullOrWhiteSpace(ownId)) Add(keys, ForAppId(ownId));
+        if (!string.IsNullOrWhiteSpace(relaunch)) Add(keys, relaunch);
         return keys;
     }
 

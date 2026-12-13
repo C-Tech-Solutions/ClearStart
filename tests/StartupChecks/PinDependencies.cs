@@ -69,7 +69,10 @@ namespace ClearStart
     internal static class AppCatalog
     {
         public const string AppsFolderPrefix = "apps:";
-        public static string? FileOf(string path) => path.StartsWith(AppsFolderPrefix, StringComparison.OrdinalIgnoreCase) ? null : path;
+        /// <summary>The program files of apps-list entries, as Windows' known folders would give them.</summary>
+        public static readonly Dictionary<string, string> Files = new(StringComparer.OrdinalIgnoreCase);
+        public static string? FileOf(string path) =>
+            path.StartsWith(AppsFolderPrefix, StringComparison.OrdinalIgnoreCase) ? Files.GetValueOrDefault(path) : path;
     }
     internal static class Log
     {
