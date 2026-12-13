@@ -135,15 +135,22 @@ internal static class EarlyStartup
     // it takes a start for a failed one.
     // Nothing then starts ClearStart at the next sign-in: turning early startup on took the ordinary startup entry
     // away. A ClearStart that is up and running beside the new Explorer puts the entry back.
+    //
+    // The loader also removes its entry when the ClearStart it started is ended by force or crashes, hours into a
+    // session as much as at sign-in. Seen with 0.21.0: that copy was ended by force, the next sign-in started no
+    // ClearStart, and nothing had said so. A ClearStart that starts and finds the entry gone leaves early startup off,
+    // as the loader meant, and turns the ordinary Start with Windows on in its place.
 
-    internal enum Step { None, Remember, Forget, PutBack }
+    internal enum Step { None, Remember, Forget, PutBack, FallBack }
 
     /// <summary>
     /// What the shell entry and the record call for. As this copy's shell starts, the registry is taken as it is and
     /// the record follows it: an entry that went while ClearStart was not running stays off, which keeps the loader's
-    /// answer to a failed sign-in. Later, once Explorer has settled beside a running ClearStart, an entry that has gone
-    /// with the record still there is put back. Never over another shell, and never by the ClearStart the loader
-    /// started, which the loader itself is watching.
+    /// answer to a failed sign-in. With no shell entry left at all, ordinary startup takes its place
+    /// (<see cref="Step.FallBack"/>), so that ClearStart still starts at the next sign-in; not in the ClearStart the
+    /// loader started, which the loader itself is watching. Later, once Explorer has settled beside a running
+    /// ClearStart, an entry that has gone with the record still there is put back. Never over another shell, and never
+    /// by the ClearStart the loader started.
     /// </summary>
     /// <param name="shell">The user's shell command in the registry, or null when there is none.</param>
     /// <param name="recorded">True if the record says early startup is on for this copy.</param>
@@ -153,8 +160,10 @@ internal static class EarlyStartup
     internal static Step Next(string? shell, bool recorded, string command, bool starting, bool underLoader)
     {
         bool on = string.Equals(shell, command, StringComparison.OrdinalIgnoreCase);
-        if (starting) return on == recorded ? Step.None : on ? Step.Remember : Step.Forget;
-        return shell == null && recorded && !underLoader ? Step.PutBack : Step.None;
+        if (!starting) return shell == null && recorded && !underLoader ? Step.PutBack : Step.None;
+        if (on == recorded) return Step.None;
+        if (on) return Step.Remember;
+        return shell == null && !underLoader ? Step.FallBack : Step.Forget;
     }
 
     /// <summary>True if <paramref name="file"/> says early startup is on for the copy with this shell command.</summary>
@@ -190,8 +199,12 @@ internal static class EarlyStartup
                         break;
                     case Step.Forget:
                         Forget(RecordFile, Command);
-                        Log.Info("Early startup was turned off while ClearStart was not running. It stays off until it " +
-                            "is turned on again, in Setup or with --early-startup on");
+                        Log.Info(WentWhileAway);
+                        break;
+                    case Step.FallBack:
+                        // Before the record goes: what matters is that something starts ClearStart again.
+                        FallBack();
+                        Forget(RecordFile, Command);
                         break;
                 }
                 _noted = true;
@@ -201,6 +214,31 @@ internal static class EarlyStartup
         {
             Log.Warn("Could not check the record that early startup is on, so ClearStart does not turn it back on in " +
                 "this session if Explorer starting again turns it off: " + ex.Message);
+        }
+    }
+
+    private const string WentWhileAway = "Early startup was turned off while ClearStart was not running. It stays off " +
+        "until it is turned on again, in Setup or with --early-startup on";
+
+    /// <summary>
+    /// Early startup's entry went while ClearStart was not running, and turning early startup on had taken the ordinary
+    /// startup entry away: has Windows start this copy the ordinary way instead, and says so in the log. Under the
+    /// startup lock.
+    /// </summary>
+    private static void FallBack()
+    {
+        const string why = WentWhileAway + ". Its loader turns it off when the ClearStart it started is ended by force " +
+            "or fails. ";
+        try
+        {
+            Log.Warn(why + (AutoStart.TurnOnInPlaceOfEarlyStartup()
+                ? "Start with Windows was turned on in its place, so ClearStart still starts at the next sign-in"
+                : "Windows already has a startup entry for a ClearStart, and that was left as it is"));
+        }
+        catch (Exception ex)
+        {
+            Log.Warn(why + "Start with Windows could not be turned on in its place, so nothing starts ClearStart at " +
+                "the next sign-in: " + ex.Message);
         }
     }
 

@@ -111,6 +111,20 @@ internal static class AutoStart
     }
 
     /// <summary>
+    /// Sets Windows to start this copy the ordinary way, because early startup's entry has gone and turning early
+    /// startup on had taken the ordinary one away (see <see cref="EarlyStartup.NoteAtStart"/>). Not when Windows is
+    /// already set to start a copy, this one or another, even one that is switched off: that is left as it is. Called
+    /// under the startup lock.
+    /// </summary>
+    /// <returns>True if it was set; false if Windows was already set to start a copy.</returns>
+    internal static bool TurnOnInPlaceOfEarlyStartup()
+    {
+        if (Target != null) return false;
+        SetCore(true);
+        return true;
+    }
+
+    /// <summary>
     /// Moves "Start with Windows" from the Run key entry an earlier version wrote to the task, which starts ClearStart
     /// sooner. Only when the entry starts this copy and is not switched off in Windows; otherwise nothing changes.
     /// </summary>
