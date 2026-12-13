@@ -202,8 +202,9 @@ internal static class EarlyStartup
                         Log.Info(WentWhileAway);
                         break;
                     case Step.FallBack:
-                        // Before the record goes: what matters is that something starts ClearStart again.
-                        FallBack();
+                        // The record goes only once something starts ClearStart again. Should that fail, it stays
+                        // for the next start to try again, and nothing is put back in this session (not noted).
+                        if (!FallBack()) return;
                         Forget(RecordFile, Command);
                         break;
                 }
@@ -225,7 +226,8 @@ internal static class EarlyStartup
     /// startup entry away: has Windows start this copy the ordinary way instead, and says so in the log. Under the
     /// startup lock.
     /// </summary>
-    private static void FallBack()
+    /// <returns>False if no startup entry could be written (logged).</returns>
+    private static bool FallBack()
     {
         const string why = WentWhileAway + ". Its loader turns it off when the ClearStart it started is ended by force " +
             "or fails. ";
@@ -234,11 +236,13 @@ internal static class EarlyStartup
             Log.Warn(why + (AutoStart.TurnOnInPlaceOfEarlyStartup()
                 ? "Start with Windows was turned on in its place, so ClearStart still starts at the next sign-in"
                 : "Windows already has a startup entry for a ClearStart, and that was left as it is"));
+            return true;
         }
         catch (Exception ex)
         {
             Log.Warn(why + "Start with Windows could not be turned on in its place, so nothing starts ClearStart at " +
-                "the next sign-in: " + ex.Message);
+                "the next sign-in. The next time ClearStart starts, it tries again: " + ex.Message);
+            return false;
         }
     }
 
