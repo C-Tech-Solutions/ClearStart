@@ -390,30 +390,38 @@ internal sealed class TaskbarApps : IDisposable
     /// </summary>
     internal static List<string> KeysOf(ApplicationWindow window)
     {
-        List<string>? keys = null;
+        // Each detail is read on its own: some windows belong to processes that cannot be asked one thing or another,
+        // and what could be read still puts the window on its pin. Only a window nothing could be read for gets a
+        // button of its own.
+        string? file = Read(() => window.IsUWP ? null : window.WinFileName);
+        string? ownId = Read(() =>
+        {
+            string? id = window.AppUserModelID;
+            if (!string.IsNullOrEmpty(id)) return id;
+            return PackageIds.GetValue(window, of =>
+            {
+                uint processId = of.ProcId ?? 0;
+                if (processId == 0) Native.GetWindowThreadProcessId(of.Handle, out processId);
+                return Native.PackageAppIdOf(processId) ?? "";
+            });
+        });
+        string? resolvedId = Read(() => ResolvedIdOf(window, ownId));
+
+        var keys = AppKey.ForWindow(resolvedId, file, ownId);
+        if (keys.Count == 0) keys.Add("window:" + window.Handle);
+        return keys;
+    }
+
+    private static string? Read(Func<string?> read)
+    {
         try
         {
-            string? file = window.IsUWP ? null : window.WinFileName;
-
-            string? ownId = window.AppUserModelID;
-            if (string.IsNullOrEmpty(ownId))
-            {
-                ownId = PackageIds.GetValue(window, of =>
-                {
-                    uint processId = of.ProcId ?? 0;
-                    if (processId == 0) Native.GetWindowThreadProcessId(of.Handle, out processId);
-                    return Native.PackageAppIdOf(processId) ?? "";
-                });
-            }
-
-            keys = AppKey.ForWindow(ResolvedIdOf(window, ownId), file, ownId);
+            return read();
         }
         catch
         {
-            // Some windows belong to processes that cannot be asked; they get a button of their own.
+            return null;
         }
-        if (keys == null || keys.Count == 0) keys = new List<string> { "window:" + window.Handle };
-        return keys;
     }
 
     private static string? ResolvedIdOf(ApplicationWindow window, string? ownId)

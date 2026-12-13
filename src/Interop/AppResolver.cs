@@ -24,14 +24,9 @@ internal static class AppResolver
     private const int GetAppIDForWindowSlot = 5;
     private const int GetBestShortcutAndAppIDForAppPathSlot = 9;
 
-    // Each thread gets an object of its own: it is made straight from the DLL, outside COM's apartments, so nothing
-    // would carry a call from one thread to another's object. Pins are worked out on worker threads, windows on the
-    // UI thread.
-    [ThreadStatic] private static IntPtr _resolver;
-
-    // Whether this thread has COM started: the resolver uses COM objects of its own, and a worker thread that has not
-    // touched COM yet has not. The UI thread's own apartment stays as it is.
-    [ThreadStatic] private static bool _comStarted;
+    // appresolver.dll stays loaded once it has been: one reference for the app's life. Letting it go could unload it
+    // while objects of its own are still alive.
+    private static readonly Lazy<IntPtr> GetClassObjectEntry = new(LoadEntry, LazyThreadSafetyMode.ExecutionAndPublication);
 
     // Set once the resolver could not be made at all, so it is not tried again for every window.
     private static volatile bool _unavailable;
@@ -79,13 +74,26 @@ internal static class AppResolver
         });
     }
 
+    // Each question gets a resolver of its own, made and let go on the thread that asks: it is made straight from the
+    // DLL, outside COM's apartments, so nothing would carry a call to it from another thread, and pins are worked out
+    // on pool threads that come and go. Making one is cheap next to what it is asked, and windows' answers are kept.
     private static string? Ask(Func<IntPtr, string?> question)
     {
         if (_unavailable) return null;
+        // The resolver uses COM objects of its own, so COM has to be started on this thread: S_OK or S_FALSE start it
+        // or find it started, and are balanced below; RPC_E_CHANGED_MODE means an apartment of another kind already
+        // runs here (the UI thread's), which is left as it is.
+        bool startedCom = CoInitializeEx(IntPtr.Zero, COINIT_MULTITHREADED) >= 0;
+        IntPtr resolver = IntPtr.Zero;
         try
         {
-            IntPtr resolver = Resolver();
-            if (resolver == IntPtr.Zero) return null;
+            resolver = Create();
+            if (resolver == IntPtr.Zero)
+            {
+                if (!_unavailable) Log.Warn("Windows' app resolver is not available; apps are matched to pins by their program files");
+                _unavailable = true;
+                return null;
+            }
             string? id = question(resolver);
             return string.IsNullOrWhiteSpace(id) ? null : id;
         }
@@ -94,33 +102,22 @@ internal static class AppResolver
             Log.Warn("Could not ask Windows which app this is: " + ex.Message);
             return null;
         }
+        finally
+        {
+            if (resolver != IntPtr.Zero) Marshal.Release(resolver);
+            if (startedCom) CoUninitialize();
+        }
     }
 
-    private static IntPtr Resolver()
+    private static IntPtr LoadEntry()
     {
-        if (_resolver != IntPtr.Zero) return _resolver;
-        if (!_comStarted)
-        {
-            // S_OK or S_FALSE start it here or find it started; RPC_E_CHANGED_MODE means a single-threaded apartment
-            // already runs here (the UI thread). It stays started for as long as the thread lives.
-            _ = CoInitializeEx(IntPtr.Zero, COINIT_MULTITHREADED);
-            _comStarted = true;
-        }
-        IntPtr resolver = Create();
-        if (resolver == IntPtr.Zero)
-        {
-            if (!_unavailable) Log.Warn("Windows' app resolver is not available; apps are matched to pins by their program files");
-            _unavailable = true;
-        }
-        _resolver = resolver;
-        return resolver;
+        IntPtr module = LoadLibraryEx("appresolver.dll", IntPtr.Zero, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        return module == IntPtr.Zero ? IntPtr.Zero : GetProcAddress(module, "DllGetClassObject");
     }
 
     private static IntPtr Create()
     {
-        IntPtr module = LoadLibraryEx("appresolver.dll", IntPtr.Zero, LOAD_LIBRARY_SEARCH_SYSTEM32);
-        if (module == IntPtr.Zero) return IntPtr.Zero;
-        IntPtr entry = GetProcAddress(module, "DllGetClassObject");
+        IntPtr entry = GetClassObjectEntry.Value;
         if (entry == IntPtr.Zero) return IntPtr.Zero;
 
         var getClassObject = Marshal.GetDelegateForFunctionPointer<DllGetClassObject>(entry);
@@ -185,6 +182,9 @@ internal static class AppResolver
 
     [DllImport("ole32.dll")]
     private static extern int CoInitializeEx(IntPtr reserved, uint flags);
+
+    [DllImport("ole32.dll")]
+    private static extern void CoUninitialize();
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr LoadLibraryEx(string name, IntPtr file, uint flags);
