@@ -312,8 +312,10 @@ internal sealed class TaskbarApps : IDisposable
                     button = claims.OwnerOf(keys);
                     if (button == null)
                     {
+                        // A button of its own claims every key of the window, so its program's other windows join
+                        // it, also one Windows could not be asked about.
                         button = Use("app:" + keys[0], null);
-                        claims.Give(keys[0], button);
+                        claims.Claim(keys, button);
                     }
                 }
                 else

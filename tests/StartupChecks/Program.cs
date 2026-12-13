@@ -242,6 +242,16 @@ internal static class Program
         Check(PinFor(AppKey.ForWindow("electron.app.Termius", termiusExe, null), steam, termius) == termius,
             "A window must still go on its pin by program file when the app IDs disagree");
 
+        // Windows with no pin: a program's windows share one button, also when Windows could be asked about only some.
+        var unpinned = new AppClaims<string>();
+        string editor = @"C:\Apps\Editor\Editor.exe";
+        string editorId = ProgramFilesX86 + @"\Apps\Editor\Editor.exe";
+        var first = AppKey.ForWindow(editorId, editor, null);
+        unpinned.Claim(first, "editor");
+        Check(unpinned.OwnerOf(AppKey.ForWindow(null, editor, null)) == "editor",
+            "A window Windows could not be asked about must join its program's button");
+        Check(unpinned.OwnerOf(AppKey.ForWindow(editorId, editor, null)) == "editor", "A program's windows must share a button");
+
         // The first pin to name a key keeps it.
         var secondSteam = Pin("apps:" + SteamId);
         Check(PinFor(AppKey.ForWindow(SteamId, helper, null), steam, secondSteam) == steam, "The first pin must keep a key");

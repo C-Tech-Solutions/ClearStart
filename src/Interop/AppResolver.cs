@@ -69,8 +69,12 @@ internal static class AppResolver
         if (string.IsNullOrEmpty(path)) return null;
         return Ask(resolver =>
         {
+            // The shortcut is asked for too, though only the ID is wanted: the method is undocumented, and a place to
+            // put the shortcut is safer than trusting it to skip a null one.
             var call = Method<GetBestShortcutAndAppIDForAppPath>(resolver, GetBestShortcutAndAppIDForAppPathSlot);
-            return call(resolver, path, IntPtr.Zero, out IntPtr id) >= 0 ? Take(id) : Free(id);
+            int result = call(resolver, path, out IntPtr shortcut, out IntPtr id);
+            if (shortcut != IntPtr.Zero) Marshal.Release(shortcut);
+            return result >= 0 ? Take(id) : Free(id);
         });
     }
 
@@ -175,7 +179,7 @@ internal static class AppResolver
         IntPtr explicitAppId, IntPtr embeddedShortcutValid);
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Unicode)]
-    private delegate int GetBestShortcutAndAppIDForAppPath(IntPtr self, string path, IntPtr shortcut, out IntPtr appId);
+    private delegate int GetBestShortcutAndAppIDForAppPath(IntPtr self, string path, out IntPtr shortcut, out IntPtr appId);
 
     private const uint LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x00000800;
     private const uint COINIT_MULTITHREADED = 0x0;

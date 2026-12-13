@@ -50,9 +50,6 @@ internal sealed class AppClaims<T> where T : class
         foreach (string key in keys) _owners.TryAdd(key, owner);
     }
 
-    /// <summary>Gives one key to the owner, whatever had it before.</summary>
-    public void Give(string key, T owner) => _owners[key] = owner;
-
     /// <summary>What claims the first of these keys that anything claims, or null.</summary>
     public T? OwnerOf(IReadOnlyList<string> keys)
     {
