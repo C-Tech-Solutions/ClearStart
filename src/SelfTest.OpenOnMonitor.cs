@@ -65,7 +65,7 @@ internal static partial class SelfTest
         steps.Add("a window keeps its size and its place as a share of the screen, made smaller only to fit");
 
         // The watch, on made-up windows. Each is a handle and what tells its app apart.
-        var windows = new List<(IntPtr Handle, string[] Keys)>
+        var windows = new List<(IntPtr Handle, IReadOnlyList<string> Keys)>
         {
             (new IntPtr(1), new[] { "file:C:\\Apps\\a.exe" }),
             (new IntPtr(2), new[] { "id:App.B" }),
@@ -118,6 +118,17 @@ internal static partial class SelfTest
         moved = Moved();
         if (moved != "6>one 7>two 8>one") errors.Add($"Open on monitor: with A and B opened the moves were '{moved}', not '6>one 7>two 8>one'");
         steps.Add("two apps opened at once each go to their own monitor");
+
+        // A window known only by the program it says starts it goes with that program's launch, but never ahead of a
+        // launch of its own program: a helper opened on one monitor keeps its window there after its parent opens on
+        // the other.
+        watch.Watch("Helper", new[] { "file:C:\\Apps\\helper.exe" }, one);
+        watch.Watch("Parent", new[] { "file:C:\\Apps\\parent.exe" }, two);
+        windows.Add((new IntPtr(15), new WindowKeys(new[] { "id:Helper.Window", "file:C:\\Apps\\helper.exe", "file:C:\\Apps\\parent.exe" }) { Telling = 2 }));
+        windows.Add((new IntPtr(16), new WindowKeys(new[] { "id:Parent.Window", "file:C:\\Apps\\web.exe", "file:C:\\Apps\\parent.exe" }) { Telling = 2 }));
+        moved = Moved();
+        if (moved != "15>one 16>two") errors.Add($"Open on monitor: with a helper and its parent opened the moves were '{moved}', not '15>one 16>two'");
+        steps.Add("the program a window says starts it counts only after the window's own program");
 
         // A window whose program cannot be asked about is passed over.
         windows.Add((new IntPtr(9), null!));

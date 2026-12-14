@@ -11,5 +11,7 @@
     <Using Include="System.IO" />
     <Compile Include="../../src/PinStore.cs" Link="PinStore.cs" />
     <Compile Include="../../src/PinnedIconReveal.cs" Link="PinnedIconReveal.cs" />
+    <Compile Include="../../src/AppKey.cs" Link="AppKey.cs" />
+    <Compile Include="../../src/TileGrid.cs" Link="TileGrid.cs" />
   </ItemGroup>
 </Project>
