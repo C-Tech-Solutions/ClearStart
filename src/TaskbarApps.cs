@@ -16,14 +16,6 @@ internal enum AppState
     Flashing,
 }
 
-/// <summary>The names under which a pin and a window are recognised as the same app.</summary>
-internal static class AppKey
-{
-    public static string ForFile(string path) => "file:" + path;
-
-    public static string ForAppId(string id) => "id:" + id;
-}
-
 /// <summary>
 /// One button on a taskbar: a pinned launcher, an app with open windows, or both at once.
 /// All of an app's windows sit behind its one button.
@@ -185,6 +177,7 @@ internal sealed class TaskbarApps : IDisposable
     private Dictionary<string, AppButton> _buttons = new(StringComparer.OrdinalIgnoreCase);
     private int _queued;
     private bool _disposed;
+    private DispatcherTimer? _relaunchTimer;
 
     /// <param name="monitor">Only windows on this monitor are listed; zero lists the windows of every monitor.</param>
     /// <param name="combine">One button per app (true) or one per window (false).</param>
@@ -217,6 +210,7 @@ internal sealed class TaskbarApps : IDisposable
         _disposed = true;
         _host.TaskView.CollectionChanged -= Source_Changed;
         _host.Pins.Taskbar.CollectionChanged -= Source_Changed;
+        _relaunchTimer?.Stop();
         foreach (var window in _watched)
         {
             window.PropertyChanged -= Window_Changed;
@@ -279,7 +273,8 @@ internal sealed class TaskbarApps : IDisposable
 
             var order = new List<AppButton>();
             var members = new Dictionary<AppButton, List<ApplicationWindow>>();
-            var byAppKey = new Dictionary<string, AppButton>(StringComparer.OrdinalIgnoreCase);
+            var claims = new AppClaims<AppButton>();
+            var unpinned = new List<(ApplicationWindow Window, List<string> Keys)>();
             var next = new Dictionary<string, AppButton>(StringComparer.OrdinalIgnoreCase);
 
             AppButton Use(string key, PinnedItem? pin)
@@ -301,11 +296,7 @@ internal sealed class TaskbarApps : IDisposable
             {
                 if (_showsPin != null && !_showsPin(pin)) continue;
                 var button = Use("pin:" + pin.Path, pin);
-                if (!_combine) continue;
-                foreach (string key in pin.AppKeys)
-                {
-                    byAppKey.TryAdd(key, button);
-                }
+                if (_combine) claims.Claim(pin.AppKeys, button);
             }
 
             foreach (var window in windows)
@@ -321,14 +312,12 @@ internal sealed class TaskbarApps : IDisposable
                 if (_combine)
                 {
                     var keys = KeysOf(window);
-                    foreach (string key in keys)
-                    {
-                        if (byAppKey.TryGetValue(key, out button)) break;
-                    }
+                    button = claims.OwnerOf(keys);
                     if (button == null)
                     {
-                        button = Use("app:" + keys[0], null);
-                        byAppKey[keys[0]] = button;
+                        // No pin takes it: it is grouped with the others no pin takes, below.
+                        unpinned.Add((window, keys));
+                        continue;
                     }
                 }
                 else
@@ -336,6 +325,24 @@ internal sealed class TaskbarApps : IDisposable
                     button = Use("window:" + window.Handle, null);
                 }
                 members[button].Add(window);
+            }
+
+            if (_combine && windows.Any(AwaitsRelaunch)) LookAgainForRelaunch();
+
+            // All at once, so a window's button does not depend on which windows came before it (see AppGroups). The
+            // buttons still come in the order of their first windows.
+            var groups = AppGroups.Assign(unpinned.Select(item => (IReadOnlyList<string>)item.Keys).ToList());
+            for (int i = 0; i < unpinned.Count; i++)
+            {
+                members[Use("app:" + groups[i], null)].Add(unpinned[i].Window);
+            }
+
+            // A button this pass did not keep (its key changed, say when the last window naming its app closed and a
+            // window of its program went to a button of the program's own) lets its windows go, so a preview still
+            // showing it closes instead of offering windows it no longer has.
+            foreach (var retired in _buttons.Values.Except(next.Values))
+            {
+                retired.Update(new List<ApplicationWindow>());
             }
 
             _buttons = next;
@@ -367,6 +374,26 @@ internal sealed class TaskbarApps : IDisposable
         }
     }
 
+    // A window that has said no relaunch command yet may set one in its first seconds, with nothing else about it
+    // changing: the bar looks again once it can be asked again, rather than waiting for some other change.
+    private void LookAgainForRelaunch()
+    {
+        if (_disposed) return;
+        if (_relaunchTimer == null)
+        {
+            _relaunchTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
+            {
+                Interval = TimeSpan.FromMilliseconds(RelaunchRetryMilliseconds + 100),
+            };
+            _relaunchTimer.Tick += (_, _) =>
+            {
+                _relaunchTimer.Stop();
+                Queue();
+            };
+        }
+        if (!_relaunchTimer.IsEnabled) _relaunchTimer.Start();
+    }
+
     private void Watch(List<ApplicationWindow> windows)
     {
         var current = new HashSet<ApplicationWindow>(windows);
@@ -384,36 +411,110 @@ internal sealed class TaskbarApps : IDisposable
     // The app id of the Store app a window's program is, for a window that names none itself. Asked once a window.
     private static readonly ConditionalWeakTable<ApplicationWindow, string> PackageIds = new();
 
+    // Windows' own app ID for a window and the command the window says it is started again with, with the ID the
+    // window named itself when it was asked: a window that names one later (some programs do once the window is up,
+    // setting its relaunch command with it) is asked again, since that changes both answers.
+    private sealed class Resolved
+    {
+        public bool Asked;
+        public string? OwnId;
+        public string? Id;
+        public string? Relaunch;
+        public long RelaunchReadAt;
+        public long FirstAskedAt;
+    }
+
+    // How long a window that said no relaunch command waits before it is asked again: a program may set one after the
+    // window is up, and without its own app ID changing. It is asked only in the window's first seconds, since most
+    // windows never set one, and asking every window for good would keep the bar busy.
+    private const long RelaunchRetryMilliseconds = 2000;
+    private const long RelaunchWaitMilliseconds = 30000;
+
+    private static readonly ConditionalWeakTable<ApplicationWindow, Resolved> ResolvedIds = new();
+
     /// <summary>
-    /// A window's program file and/or app id; the first one names its group when no pin claims it. A window that names
-    /// no app id itself has that of the Store app its program is, if it is one, as on Windows' taskbar: so a Store
-    /// desktop app goes under its pin from the app list.
+    /// A window's keys, the one that tells most first (see <see cref="AppKey.ForWindow"/>); the first one names its
+    /// group when no pin claims it. Windows' own app ID for the window comes first, so a window goes on the pin it
+    /// would go on in Windows' taskbar, as an app such as Discord that gives its program an app ID rather than its
+    /// windows does. A window that names no app ID itself has that of the Store app its program is, if it is one, as on
+    /// Windows' taskbar: so a Store desktop app goes under its pin from the app list. Last comes the program the window
+    /// says starts it again: Steam's windows, drawn by a helper program under an app ID no pin has, say steam.exe.
     /// </summary>
     internal static List<string> KeysOf(ApplicationWindow window)
     {
-        var keys = new List<string>(2);
+        // Each detail is read on its own: some windows belong to processes that cannot be asked one thing or another,
+        // and what could be read still puts the window on its pin. Only a window nothing could be read for gets a
+        // button of its own.
+        string? file = Read(() => window.IsUWP ? null : window.WinFileName);
+        string? ownId = Read(() =>
+        {
+            string? id = window.AppUserModelID;
+            if (!string.IsNullOrEmpty(id)) return id;
+            return PackageIds.GetValue(window, of =>
+            {
+                uint processId = of.ProcId ?? 0;
+                if (processId == 0) Native.GetWindowThreadProcessId(of.Handle, out processId);
+                return Native.PackageAppIdOf(processId) ?? "";
+            });
+        });
+        var resolved = ResolvedOf(window, ownId);
+
+        var keys = new WindowKeys(AppKey.ForWindow(resolved.Id, file, ownId, resolved.Relaunch))
+        {
+            Telling = AppKey.ForWindow(resolved.Id, file, ownId).Count,
+        };
+        if (keys.Count == 0)
+        {
+            keys.Add("window:" + window.Handle);
+            keys.Telling = 1;
+        }
+        return keys;
+    }
+
+    private static string? Read(Func<string?> read)
+    {
         try
         {
-            string? file = window.IsUWP ? null : window.WinFileName;
-            if (!string.IsNullOrEmpty(file)) keys.Add(AppKey.ForFile(file));
-
-            string? id = window.AppUserModelID;
-            if (string.IsNullOrEmpty(id))
-            {
-                id = PackageIds.GetValue(window, of =>
-                {
-                    uint processId = of.ProcId ?? 0;
-                    if (processId == 0) Native.GetWindowThreadProcessId(of.Handle, out processId);
-                    return Native.PackageAppIdOf(processId) ?? "";
-                });
-            }
-            if (!string.IsNullOrEmpty(id)) keys.Add(AppKey.ForAppId(id));
+            return read();
         }
         catch
         {
-            // Some windows belong to processes that cannot be asked; they get a button of their own.
+            return null;
         }
-        if (keys.Count == 0) keys.Add("window:" + window.Handle);
-        return keys;
+    }
+
+    private static (string? Id, string? Relaunch) ResolvedOf(ApplicationWindow window, string? ownId)
+    {
+        var resolved = ResolvedIds.GetValue(window, _ => new Resolved());
+        lock (resolved)
+        {
+            long now = Environment.TickCount64;
+            bool fresh = !resolved.Asked || !string.Equals(resolved.OwnId, ownId, StringComparison.Ordinal);
+            if (fresh)
+            {
+                resolved.Id = Read(() => AppResolver.ForWindow(window.Handle));
+                resolved.OwnId = ownId;
+                if (!resolved.Asked) resolved.FirstAskedAt = now;
+                resolved.Asked = true;
+            }
+            if (fresh || resolved.Relaunch == null && now - resolved.RelaunchReadAt >= RelaunchRetryMilliseconds &&
+                now - resolved.FirstAskedAt < RelaunchWaitMilliseconds)
+            {
+                resolved.Relaunch = Read(() => AppKey.ForRelaunch(WindowProperties.RelaunchCommandOf(window.Handle)));
+                resolved.RelaunchReadAt = now;
+            }
+            return (resolved.Id, resolved.Relaunch);
+        }
+    }
+
+    // Whether a window has said no relaunch command yet and is still in the seconds it may set one in.
+    private static bool AwaitsRelaunch(ApplicationWindow window)
+    {
+        if (!ResolvedIds.TryGetValue(window, out var resolved)) return false;
+        lock (resolved)
+        {
+            return resolved.Asked && resolved.Relaunch == null &&
+                Environment.TickCount64 - resolved.FirstAskedAt < RelaunchWaitMilliseconds;
+        }
     }
 }

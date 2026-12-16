@@ -51,21 +51,30 @@ namespace ClearStart
         public TileSize Size { get; set; }
         public TilePlace? Place { get; set; }
     }
+    // A shortcut points at itself and gives no app ID, unless a check says otherwise.
     internal static class ShellLink
     {
-        public static string? TargetOf(string path) => path;
-        public static string? AppIdOf(string path) => null;
+        public static readonly Dictionary<string, string?> Targets = new(StringComparer.OrdinalIgnoreCase);
+        public static readonly Dictionary<string, string> AppIds = new(StringComparer.OrdinalIgnoreCase);
+        public static string? TargetOf(string path) => Targets.TryGetValue(path, out var target) ? target : path;
+        public static string? AppIdOf(string path) => AppIds.TryGetValue(path, out var id) ? id : null;
+    }
+    // Stands in for Windows' app resolver: it knows only what a check tells it.
+    internal static class AppResolver
+    {
+        public static readonly Dictionary<string, string> Shortcuts = new(StringComparer.OrdinalIgnoreCase);
+        public static readonly Dictionary<string, string> Programs = new(StringComparer.OrdinalIgnoreCase);
+        public static string? ForShortcut(string path) => Shortcuts.TryGetValue(path, out var id) ? id : null;
+        public static string? ForProgram(string path) => Programs.TryGetValue(path, out var id) ? id : null;
     }
     internal static class WindowsTaskbarPins { public static List<string> Read() => new(); }
     internal static class AppCatalog
     {
         public const string AppsFolderPrefix = "apps:";
-        public static string? FileOf(string path) => path;
-    }
-    internal static class AppKey
-    {
-        public static string ForFile(string path) => "file:" + path;
-        public static string ForAppId(string id) => "id:" + id;
+        /// <summary>The program files of apps-list entries, as Windows' known folders would give them.</summary>
+        public static readonly Dictionary<string, string> Files = new(StringComparer.OrdinalIgnoreCase);
+        public static string? FileOf(string path) =>
+            path.StartsWith(AppsFolderPrefix, StringComparison.OrdinalIgnoreCase) ? Files.GetValueOrDefault(path) : path;
     }
     internal static class Log
     {
