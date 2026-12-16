@@ -549,7 +549,9 @@ public partial class TaskbarView : UserControl
     {
         var now = DateTime.Now;
         // Looked at again when the time shown changes: at the next minute, or the next second where seconds show.
-        _clock.Interval = ClockPace.Until(now, _showSeconds);
+        // They show where ClearStart is set to show them, and where Windows' own short time has them.
+        bool seconds = _showSeconds || ClockPace.ShowsSeconds(CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern);
+        _clock.Interval = ClockPace.Until(now, seconds);
         string time = now.ToString(_showSeconds ? "T" : "t", CultureInfo.CurrentCulture);
         if (TimeText.Text != time) TimeText.Text = time;
 

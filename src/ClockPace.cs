@@ -17,4 +17,11 @@ internal static class ClockPace
         long turn = seconds ? TimeSpan.TicksPerSecond : TimeSpan.TicksPerMinute;
         return TimeSpan.FromTicks(turn - now.Ticks % turn) + After;
     }
+
+    /// <summary>
+    /// Whether a time written this way shows seconds. Windows' short time can be set to have them, and a clock that
+    /// shows it must then turn with each second. An "s" in words the format quotes counts too: the clock then looks
+    /// more often than it needs to, which shows nothing wrong.
+    /// </summary>
+    public static bool ShowsSeconds(string format) => format.Contains('s');
 }

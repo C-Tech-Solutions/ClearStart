@@ -250,6 +250,8 @@ internal static class Program
             "A clock looked at on the minute must wait for the next one, not look again at once");
         Check(ClockPace.Until(day.AddSeconds(10.25), seconds: true) == TimeSpan.FromSeconds(0.75) + after,
             "A clock with seconds must look again just after the next second");
+        Check(ClockPace.ShowsSeconds("HH:mm:ss") && ClockPace.ShowsSeconds("h:mm:ss tt") && !ClockPace.ShowsSeconds("h:mm tt") && !ClockPace.ShowsSeconds("HH:mm"),
+            "A clock must turn with the seconds where Windows' short time shows them, and only there");
         // Whenever it is looked at, the wait is real and the turn is not passed over.
         for (var now = day; now < day.AddMinutes(2); now = now.AddMilliseconds(37))
         {

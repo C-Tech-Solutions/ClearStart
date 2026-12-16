@@ -118,9 +118,9 @@ internal sealed class UiWatch : IDisposable
     /// <summary>
     /// Looks at the UI thread every <see cref="Every"/> until it answers, and says what it was seen at and how many
     /// times: the step it named, and what Windows says it was waiting for. Looked at from this thread, so the UI
-    /// thread is not asked anything more.
+    /// thread is not asked anything more. Null where it answered before it was once seen waiting.
     /// </summary>
-    private string Meanwhile(DispatcherOperation answer)
+    private string? Meanwhile(DispatcherOperation answer)
     {
         var seen = new List<(string What, int Times)>();
         int looks = 0;
@@ -129,12 +129,15 @@ internal sealed class UiWatch : IDisposable
             looks++;
             string what = UiStep.Now ?? "nothing it names";
             if (WaitChain.Of(_thread) is { } waiting) what += ", " + waiting;
+            // It answered before this look was over: what was seen may be the step it went on to, not what kept it.
+            // Not kept; the wait below then sees the answer through.
+            if (answer.Status != DispatcherOperationStatus.Pending) continue;
             int at = seen.FindIndex(one => one.What == what);
             if (at >= 0) seen[at] = (what, seen[at].Times + 1);
             else if (seen.Count < MostSeen) seen.Add((what, 1));
         }
         while (!_stop.IsSet && answer.Wait(looks < QuickLooks ? Every : Seldom) is DispatcherOperationStatus.Pending or DispatcherOperationStatus.Executing);
-        return string.Join("; ", seen.Select(one => one.Times == 1 ? one.What : $"{one.What} ({one.Times} times)"));
+        return seen.Count == 0 ? null : string.Join("; ", seen.Select(one => one.Times == 1 ? one.What : $"{one.What} ({one.Times} times)"));
     }
 
     /// <summary>

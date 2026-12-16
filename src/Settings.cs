@@ -883,10 +883,13 @@ public sealed class Settings
         {
             System.IO.Directory.CreateDirectory(Directory);
             var text = Write(Current);
-            _lastText = text;
             // Never half written: a file cut short would not read at the next start, ClearStart would run on
             // defaults, and the next change of a setting would write those over every pin and tile place.
             WholeFile.Write(FilePath, text);
+            // Only once it is in the file. After a save that failed the file still holds the text before it, and
+            // a look at the file that an earlier save set off must not take that for a change made elsewhere and
+            // read it over the settings in use.
+            _lastText = text;
         }
         catch (Exception ex)
         {
