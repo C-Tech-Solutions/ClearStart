@@ -189,8 +189,15 @@ internal sealed class NetworkWatcher : IDisposable
         if (_started)
         {
             _news.Stop();
-            // The looker wakes, sees it is done with, and lets the event go.
-            _lookNow.Set();
+            // The looker wakes, sees it is done with, and lets the event go. A look asked for just before this may
+            // have woken it already: then it has seen the stop, and it and the event are gone, with no one to wake.
+            try
+            {
+                _lookNow.Set();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
         else
         {

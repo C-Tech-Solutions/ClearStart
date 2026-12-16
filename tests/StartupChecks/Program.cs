@@ -418,6 +418,22 @@ internal static class Program
             watcher.Dispose();
             Check(looks.LastThread is { } looker && looker.Join(3000), "A stopped watcher's looking thread must end while it waits");
         }
+        {
+            // Stopped with a look asked for and not yet begun: the looker wakes for the look, sees the stop, and is
+            // gone, its wake event with it, before the stop gets round to waking it. A slow Stop gives it the time.
+            var news = new FakeNetworkNews { OnStop = () => Thread.Sleep(100) };
+            var watcher = new NetworkWatcher(news, new FakeLooks(wired).Read, Pace([150]));
+            watcher.Start();
+            try
+            {
+                watcher.Dispose();
+            }
+            catch (ObjectDisposedException)
+            {
+                Check(false, "Stopping a watcher whose looking thread has already ended must not fail");
+            }
+            Check(news.Stops == 1, "A watcher stopped right after its start must still stop listening to Windows");
+        }
     }
 
     private sealed class FakeNetworkNews(bool complete = true) : INetworkNews
@@ -434,10 +450,14 @@ internal static class Program
             return complete;
         }
 
+        /// <summary>Runs inside <see cref="Stop"/>, to make stopping slow.</summary>
+        public Action? OnStop { get; init; }
+
         public void Stop()
         {
             Stops++;
             _heard = null;
+            OnStop?.Invoke();
         }
 
         public void Tell() => _heard?.Invoke();
