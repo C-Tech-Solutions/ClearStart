@@ -100,6 +100,7 @@ internal sealed class RoomWatch
     public void Look()
     {
         if (!Running) return;
+        using var step = UiStep.Begin("looking for bars without their room");
         _looks++;
         var bars = _bars();
         // Bars that went away (closed for a new layout) are no longer looked for.

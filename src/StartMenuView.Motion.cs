@@ -463,12 +463,6 @@ public partial class StartMenuView
         element.BeginAnimation(OpacityProperty, null);
         element.ClearValue(OpacityProperty);
     }
-
-    private static T Frozen<T>(T freezable) where T : Freezable
-    {
-        freezable.Freeze();
-        return freezable;
-    }
 }
 
 /// <summary>Short animations, left out when Windows' animation effects are off.</summary>

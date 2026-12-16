@@ -119,7 +119,7 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
         // Timed for the first bars only, the ones waited for at sign-in (see TaskbarView).
         string? timing = _host.Mode != HostMode.SelfTest && !_host.HasRenderedBars ? TaskbarSettings.MonitorKey(Device) : null;
         long step = StartTiming.BeginStep();
-        AppBarMode = AppBarMode.Normal;
+        using (UiStep.Begin("docking a bar")) AppBarMode = AppBarMode.Normal;
         StartTiming.Lap(timing, "docking", step);
     }
 
@@ -138,6 +138,7 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
     public void Redock()
     {
         if (DeferWorkArea || !Docked) return;
+        using var step = UiStep.Begin("redocking a bar");
         UpdatePosition();
         if (HasItsRoom() || !Native.GetWindowRect(Handle, out var rect)) return;
 
@@ -168,6 +169,7 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
     {
         // A bar still to be docked is docked in its turn, by the new Explorer.
         if (!Docked) return;
+        using var step = UiStep.Begin("docking a bar anew");
         // Taken off ClearStart's own list first: while the bar is on it, registering it again does nothing.
         // Explorer is told to forget a bar it does not know, which it ignores.
         UnregisterAppBar();
@@ -176,11 +178,46 @@ internal sealed class TaskbarWindow : AppBarWindow, IRoomBar
             (HasItsRoom() ? "it has its room on the desktop" : "it has no room on the desktop yet"));
     }
 
+    // Messages numbered from here up are the ones programs register by name, as Explorer's notices to a bar are.
+    private const int RegisteredMessages = 0xC000;
+
     protected override IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        // The docking code in the base class answers some messages by asking Explorer, and stands still until
+        // Explorer has answered. So the message is said while it is answered (see UiStep), and one that took long
+        // is written down with its number: 0x0047 is "the window moved", and the high numbers are Explorer's
+        // notices to a docked bar, where the number after it says which notice. Only those get that number: after
+        // a key's message it would say which key. Timed by the clock that stands still while the PC sleeps.
+        int before = UiStep.EnterMessage(msg);
+        var began = UiWatch.Now();
+        try
+        {
+            return Answer(hwnd, msg, wParam, lParam, ref handled);
+        }
+        finally
+        {
+            UiStep.LeaveMessage(before);
+            var took = UiWatch.Now() - began;
+            if (UiStep.WorthALine(took))
+            {
+                string which = msg >= RegisteredMessages ? $" ({wParam})" : "";
+                Log.Info($"A taskbar took {took.TotalMilliseconds:0} ms over window message 0x{msg:X4}{which}");
+            }
+        }
+    }
+
+    private IntPtr Answer(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (msg == TaskbarCreatedMessage) _host.OnTaskbarCreated();
         // Windows changed the area a monitor leaves to the desktop, and a bar may have lost its room with it.
         if (msg == 0x001A /* WM_SETTINGCHANGE */ && wParam == (IntPtr)0x002F /* SPI_SETWORKAREA */) _host.OnWorkAreaChanged();
+        // The PC's clock was set, or the PC woke from sleep. The bar's clock looks at the time once a minute, at the
+        // turn of the minute by its own count, so it is told to look now.
+        bool resumed = msg == 0x0218 /* WM_POWERBROADCAST */ && wParam == (IntPtr)0x0012 /* PBT_APMRESUMEAUTOMATIC */;
+        if (msg == 0x001E /* WM_TIMECHANGE */ || resumed) _view.ClockChanged();
+        // The PC may wake on another network than it slept on, and what Windows announced as the PC went to sleep
+        // may never have been answered. Every bar says so; the watcher makes one look of it.
+        if (resumed) _host.Network.LookSoon();
         // A bar is never minimized on purpose. While another program has it minimized, the docking code in the base
         // class is kept away from it; it sees the bar again when the bar is back.
         if (_stayOnScreen.Filter(hwnd, msg, wParam, ref handled)) return IntPtr.Zero;

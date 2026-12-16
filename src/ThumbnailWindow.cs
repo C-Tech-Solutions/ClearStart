@@ -77,9 +77,6 @@ internal sealed class ThumbnailWindow : Window
     /// <summary>True once the window is gone for good and must be replaced.</summary>
     public bool IsClosed { get; private set; }
 
-    /// <summary>The app whose windows are showing, if any (for the self-check).</summary>
-    public AppButton? ShownApp => IsVisible ? _app : null;
-
     // ------------------------------------------------------------------ what the bars ask for
 
     /// <summary>The mouse came onto a running app's button: open after a moment, or at once if already open.</summary>

@@ -227,7 +227,7 @@ internal sealed class ShellHost : IDisposable
 
     public WeatherService Weather { get; } = new();
 
-    public NetworkWatcher Network { get; } = new();
+    public NetworkWatcher Network { get; } = WindowsNetwork.Watcher();
 
     /// <summary>Looks for new versions of ClearStart. It waits a few minutes after the start before it asks.</summary>
     public UpdateService Updates { get; }
@@ -724,9 +724,6 @@ internal sealed class ShellHost : IDisposable
 
     public void HidePreview() => WithPreviews(p => p.HidePreview(), create: false);
 
-    /// <summary>The app whose window previews are showing right now, if any.</summary>
-    public AppButton? PreviewedApp => _previews is { IsClosed: false } previews ? previews.ShownApp : null;
-
     private void WithPreviews(Action<ThumbnailWindow> action, bool create)
     {
         try
@@ -932,6 +929,7 @@ internal sealed class ShellHost : IDisposable
     private void CheckScreens()
     {
         if (_disposed || !_started) return;
+        using var step = UiStep.Begin("checking the screens");
         try
         {
             string signature = ScreenSignature();

@@ -1271,8 +1271,6 @@ internal sealed class PinBoard : Border
     /// <summary>The list of apps to pin, while it is open.</summary>
     internal Popup? Picker => _picker;
 
-    internal void OpenPicker() => _add.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-
     internal int ColumnsShown => _cells.Columns;
 
     /// <summary>Where each part of the row over the board is, on the board: the monitors, the note and the buttons.</summary>

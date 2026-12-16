@@ -14,8 +14,6 @@ internal static class Log
 
     public static string DefaultDirectory => Path.Combine(DataDirectory, "logs");
 
-    public static string? FilePath => _file;
-
     public static void Init(string? directory = null)
     {
         try
