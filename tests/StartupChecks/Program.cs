@@ -53,6 +53,8 @@ internal static class Program
         {
             string file = Path.Combine(folder, "settings.json");
             string beside = file + ".tmp";
+            // Nothing is left beside the file: the folder holds the two files of these checks and no more.
+            bool Alone() => Directory.GetFileSystemEntries(folder).All(entry => Path.GetFileName(entry) is "settings.json" or "plain.json");
             string text = "{\n  \"name\": \"" + new string('x', 20_000) + " é ✓\"\n}";
 
             WholeFile.Write(file, text);
@@ -60,14 +62,14 @@ internal static class Program
             File.WriteAllText(plain, text);
             Check(File.ReadAllBytes(file).AsSpan().SequenceEqual(File.ReadAllBytes(plain)), "A file saved whole must hold the bytes a plain save writes");
             WholeFile.Write(file, text + "2");
-            Check(File.ReadAllText(file) == text + "2" && !File.Exists(beside), "A save must replace the file and leave nothing beside it");
+            Check(File.ReadAllText(file) == text + "2" && Alone(), "A save must replace the file and leave nothing beside it");
 
             // A reader that lets the file be written but not replaced: the save goes into the file itself.
             using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             {
                 WholeFile.Write(file, text + "3");
             }
-            Check(File.ReadAllText(file) == text + "3" && !File.Exists(beside), "A file that cannot be replaced must be written in place");
+            Check(File.ReadAllText(file) == text + "3" && Alone(), "A file that cannot be replaced must be written in place");
 
             // A program that lets nobody near the file: the save fails as it always did, and the file is whole.
             bool heard = false;
@@ -82,13 +84,30 @@ internal static class Program
                     heard = true;
                 }
             }
-            Check(heard && File.ReadAllText(file) == text + "3" && !File.Exists(beside), "A save that cannot be made must leave the file whole and say so");
+            Check(heard && File.ReadAllText(file) == text + "3" && Alone(), "A save that cannot be made must leave the file whole and say so");
 
             // No file can be made beside it (here: a folder has that name): the save goes into the file itself.
             Directory.CreateDirectory(beside);
-            WholeFile.Write(file, text + "5");
+            WholeFile.Write(file, text + "5", beside);
             Check(File.ReadAllText(file) == text + "5" && Directory.Exists(beside), "Where no file can be made beside it, the file must be written in place");
             Directory.Delete(beside);
+
+            // A file that already has the name is somebody's, a copy kept by hand perhaps: it is left as it is.
+            File.WriteAllText(beside, "kept");
+            WholeFile.Write(file, text + "6", beside);
+            Check(File.ReadAllText(file) == text + "6" && File.ReadAllText(beside) == "kept", "A file that already has the name must be left as it is");
+            WholeFile.Write(file, text + "7");
+            Check(File.ReadAllText(file) == text + "7" && File.ReadAllText(beside) == "kept", "A save must not touch a file named like the one it used to make");
+            File.Delete(beside);
+            Check(Alone(), "Each save must clear away the file it made");
+
+            // A full disk, or a used-up share of it, is no reason to write in place: that empties the good file first.
+            static IOException Windows(int error) => new("", unchecked((int)0x80070000) | error);
+            Check(!WholeFile.InPlaceAfter(Windows(112)) && !WholeFile.InPlaceAfter(Windows(39)) && !WholeFile.InPlaceAfter(Windows(1295)),
+                "A full disk must not send a save on to write in place");
+            Check(WholeFile.InPlaceAfter(Windows(32)) && WholeFile.InPlaceAfter(Windows(80)) && WholeFile.InPlaceAfter(new UnauthorizedAccessException())
+                && !WholeFile.InPlaceAfter(new InvalidOperationException()),
+                "A file in use, a taken name and a refusal must still be written in place, and nothing else");
         }
         finally
         {
