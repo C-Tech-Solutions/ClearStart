@@ -360,20 +360,44 @@ internal static class ExplorerTaskbar
             // Without the list we simply accept every window of the right class.
         }
 
+        var taken = new HashSet<IntPtr>();
+        void Take(IntPtr hwnd, bool primary)
+        {
+            if (!taken.Add(hwnd)) return;
+            Native.GetWindowThreadProcessId(hwnd, out uint pid);
+            if (explorerIds.Count == 0 || explorerIds.Contains(pid))
+            {
+                result.Add((hwnd, primary));
+            }
+        }
+
+        // Windows' own list first. It is taken in one go, so no taskbar in the desktop's band is missed.
         Native.EnumWindows((hwnd, _) =>
         {
             string name = Native.ClassNameOf(hwnd);
             bool primary = name == "Shell_TrayWnd";
             if (primary || name == "Shell_SecondaryTrayWnd")
             {
-                Native.GetWindowThreadProcessId(hwnd, out uint pid);
-                if (explorerIds.Count == 0 || explorerIds.Contains(pid))
-                {
-                    result.Add((hwnd, primary));
-                }
+                Take(hwnd, primary);
             }
             return true;
         }, IntPtr.Zero);
+
+        // Then by class, one window after the next, as the guard that hides them does. EnumWindows leaves out a
+        // window that Windows keeps in another band than the desktop's own, and Explorer's main taskbar has been seen
+        // in one (26300.10251, right after a Windows update). ClearStart then waited two minutes for a taskbar that
+        // was already there, and closing left that taskbar hidden. This walk is not taken in one go: windows that
+        // change order or close under it can end it early, so it only adds to the list above.
+        foreach (string name in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
+        {
+            var walked = new HashSet<IntPtr>();
+            IntPtr hwnd = IntPtr.Zero;
+            // One that comes round again ends the walk.
+            while ((hwnd = Native.FindWindowEx(IntPtr.Zero, hwnd, name, null)) != IntPtr.Zero && walked.Add(hwnd))
+            {
+                Take(hwnd, name == "Shell_TrayWnd");
+            }
+        }
 
         return result;
     }

@@ -111,6 +111,26 @@ internal static class AutoStart
     }
 
     /// <summary>
+    /// Sets Windows to start this copy the ordinary way, because early startup's entry has gone and turning early
+    /// startup on had taken the ordinary one away (see <see cref="EarlyStartup.NoteAtStart"/>). Not when Windows is
+    /// already set to start a copy, this one or another, even one that is switched off: that is left as it is. Called
+    /// under the startup lock.
+    /// </summary>
+    /// <returns>True if it was set; false if Windows was already set to start a copy.</returns>
+    /// <exception cref="Exception">The sign-in task could not be read, or no startup entry could be written.</exception>
+    internal static bool TurnOnInPlaceOfEarlyStartup()
+    {
+        // As Target, but a sign-in task that cannot be read is an error here and not "no task". Nobody asked for this
+        // change, so it is made only once it is known that Windows starts no copy; the caller tries again at the
+        // next start.
+        string? starts = EarlyStartup.Target
+            ?? (ReadTask(throwOnError: true) is { } task ? task.Program : RunEntryTarget());
+        if (starts != null) return false;
+        SetCore(true);
+        return true;
+    }
+
+    /// <summary>
     /// Moves "Start with Windows" from the Run key entry an earlier version wrote to the task, which starts ClearStart
     /// sooner. Only when the entry starts this copy and is not switched off in Windows; otherwise nothing changes.
     /// </summary>
