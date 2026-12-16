@@ -2,7 +2,7 @@ namespace ClearStart;
 
 // Early startup staying on: what ClearStart does when its shell entry has gone, on made-up registry values, and the
 // record that tells an entry the user turned off from one the loader removed, on a file of the self-test's own.
-// Neither the registry nor the real record is read or changed.
+// Neither the registry nor the real record is read or changed, and no startup entry is written.
 internal static partial class SelfTest
 {
     private static object CheckEarlyStartupRecord(string directory, List<string> errors)
@@ -18,9 +18,11 @@ internal static partial class SelfTest
             ("starting with it on, in other letter case", mine.ToUpperInvariant(), false, true, false, EarlyStartup.Step.Remember),
             ("starting with it on and on record", mine, true, true, false, EarlyStartup.Step.None),
             ("starting with it off and no record", null, false, true, false, EarlyStartup.Step.None),
-            ("starting with the entry gone and a record", null, true, true, false, EarlyStartup.Step.Forget),
+            ("starting with the entry gone and a record", null, true, true, false, EarlyStartup.Step.FallBack),
             ("starting with another copy's entry and a record", other, true, true, false, EarlyStartup.Step.Forget),
+            ("starting with another program as the shell and a record", foreign, true, true, false, EarlyStartup.Step.Forget),
             ("starting under the loader with it on", mine, false, true, true, EarlyStartup.Step.Remember),
+            ("starting under the loader with the entry gone and a record", null, true, true, true, EarlyStartup.Step.Forget),
             ("running, the entry gone and a record", null, true, false, false, EarlyStartup.Step.PutBack),
             ("running, the entry gone and no record", null, false, false, false, EarlyStartup.Step.None),
             ("running with it on", mine, true, false, false, EarlyStartup.Step.None),

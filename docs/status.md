@@ -66,6 +66,20 @@ what has not, and what is missing.
   on a real desktop, and it does not cover a ClearStart that the loader itself started. If
   early startup is off after Explorer has restarted, run `ClearStart.exe --early-startup on`
   again, or run Setup again.
+- **Ending the ClearStart that early startup started turns early startup off.** The loader
+  takes that copy being ended by force, or crashing, for a failure and removes its entry. On one
+  PC on December 12, 2026, with 0.21.0, that left nothing to start ClearStart at the next
+  sign-in, and nothing on screen said so. After 0.21.0, the next ClearStart to start
+  [turns Start with Windows on in its place](early-startup.md#recovery) and says so in the
+  log; that has been checked on made-up values only. Early startup itself stays off until it is
+  turned on again: run `ClearStart.exe --early-startup on`, or run Setup again.
+- **The Windows taskbar can be where ClearStart did not look for it.** On one PC on December 13,
+  2026, at the first sign-in after a Windows update (26300.10251), ClearStart 0.21.0 was started
+  by hand and did not find Explorer's main taskbar, which Windows kept in another window band
+  than the desktop's. It waited two minutes for it with no bars on screen, and closing it in
+  that time left the main Windows taskbar hidden, until Explorer was restarted. After 0.21.0
+  ClearStart finds a taskbar there. That has not been run against such a taskbar: after
+  Explorer restarted, the taskbar was in the usual band again.
 
 ## What has not been run
 
