@@ -31,7 +31,7 @@ static void CloseProcess(PROCESS_INFORMATION& process) {
     if (process.hProcess) CloseHandle(process.hProcess);
     process = {};
 }
-static void NormalExplorer() {
+static void NormalExplorer(DWORD waitSeconds = 10) {
     SetEnvironmentVariableW(TokenVariable, nullptr);
     SetEnvironmentVariableW(LoaderVariable, nullptr);
     if (GetShellWindow()) return;
@@ -39,7 +39,7 @@ static void NormalExplorer() {
     if (!Start(explorerPath, 0, process)) return;
     // Until its desktop is there: a loader that Windows starts again meanwhile must find this one still at work, or the
     // shell in place, and not begin a sign-in of its own beside it. An Explorer that ends without one is not waited for.
-    for (int attempt = 0; attempt < 100 && !GetShellWindow(); ++attempt)
+    for (DWORD attempt = 0; attempt < waitSeconds * 10 && !GetShellWindow(); ++attempt)
         if (WaitForSingleObject(process.hProcess, 100) != WAIT_TIMEOUT) break;
     CloseProcess(process);
 }
@@ -127,8 +127,9 @@ static int Run(bool guarded) {
     PROCESS_INFORMATION application{}, explorer{};
     bool success = false, resumed = false;
     if (!guarded) {
-        // Before the variables below are set: this Explorer takes no part in the handshake.
-        NormalExplorer();
+        // Before the variables below are set: this Explorer takes no part in the handshake. On a busy PC its desktop can
+        // take a while, and there is nothing else to do until then: ClearStart waits for it too.
+        NormalExplorer(120);
         explorer.hProcess = ShellProcess();
     }
     SetEnvironmentVariableW(TokenVariable, token.c_str());
