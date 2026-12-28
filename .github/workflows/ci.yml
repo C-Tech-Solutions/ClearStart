@@ -1,5 +1,5 @@
 # On a pull request that is not a draft: build the app with warnings as errors, run the windowless checks in
-# tests/StartupChecks, and, only when native/ changed, build the native parts and run their two checks.
+# tests/StartupChecks, and, only when native/ changed, build the native parts and run their three checks.
 #
 # Drafts: nothing runs while a pull request is a draft. Marking it ready starts one run on the final head. A push
 # to a ready pull request starts a new run and cancels the one in flight.
@@ -75,6 +75,11 @@ jobs:
       - name: Native check, taskbar edge
         if: steps.changed.outputs.native == 'true'
         run: artifacts\native\Release\ClearStart.TaskbarEdgeCheck.exe
+
+      # Works on a test key of its own under HKCU, and removes it.
+      - name: Native check, unfinished starts
+        if: steps.changed.outputs.native == 'true'
+        run: artifacts\native\Release\ClearStart.StartCountCheck.exe
 
       - name: Native check, Windows key
         if: steps.changed.outputs.native == 'true'

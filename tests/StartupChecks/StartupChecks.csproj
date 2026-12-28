@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="System.IO" />
+    <Compile Include="../../src/StartupPlan.cs" Link="StartupPlan.cs" />
     <Compile Include="../../src/PinStore.cs" Link="PinStore.cs" />
     <Compile Include="../../src/PinnedIconReveal.cs" Link="PinnedIconReveal.cs" />
     <Compile Include="../../src/AppKey.cs" Link="AppKey.cs" />

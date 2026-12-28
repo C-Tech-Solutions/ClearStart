@@ -19,8 +19,8 @@
   #define AppVersion GetVersionNumbersString(AddBackslash(PublishDir) + "ClearStart.exe")
 #endif
 
-; build-installer.ps1 -NativeDir puts the early-startup loader and guard in the published app. Setup
-; then offers early startup (docs\early-startup.md).
+; build-installer.ps1 -NativeDir puts the early-startup loader and guard in the published app. With them
+; there, ClearStart starts before Explorer whenever it starts with Windows (docs\early-startup.md).
 #if FileExists(AddBackslash(PublishDir) + "ClearStart.Loader.exe")
   #define EarlyStartup
 #endif
@@ -88,11 +88,6 @@ SignedUninstaller=yes
 ; All of them are ticked unless the user unticks them, every time Setup shows its pages: see
 ; UsePreviousTasks above.
 Name: "startup"; Description: "Start ClearStart when I sign in, in place of the Windows taskbar"
-#ifdef EarlyStartup
-; Starts ClearStart's loader in place of Explorer at sign-in, so the Windows taskbar never shows. It
-; takes the place of the task above, which stays as the way back should early startup be refused.
-Name: "earlystartup"; Description: "Start ClearStart before Explorer, so the Windows taskbar never shows (experimental)"
-#endif
 #ifdef WinKeyHelper
 ; The one choice that takes administrator rights: with it ticked, Windows asks about them once the
 ; files are in. See InstallWinKeyHelper below.
@@ -117,22 +112,18 @@ Type: files; Name: "{app}\ClearStart.ExplorerGuard.dll.*.old"
 Name: "{autoprograms}\ClearStart"; Filename: "{app}\{#AppExe}"; Comment: "A see-through taskbar and a start menu"
 
 [Run]
-; "Start with Windows" is set up by the app itself, exactly as its own switch does it: a task in Task
-; Scheduler that starts it at sign-in (or, if Task Scheduler will not take one, a Run key entry). The
-; updater leaves this task unticked; a live run moves an older version's Run key entry to the task.
-#ifdef EarlyStartup
-; Early startup unticked on Setup's own pages turns it off, so the task below can take its place. An
-; update, which runs silently, leaves it as it is.
-Filename: "{app}\{#AppExe}"; Parameters: "--early-startup off"; StatusMsg: "Setting ClearStart to start after Explorer..."; Flags: runhidden waituntilterminated; Tasks: not earlystartup; Check: not WizardSilent
-#endif
+; "Start with Windows" is set up by the app itself, exactly as its own switch does it: ClearStart's
+; loader in Explorer's place, so that the Windows taskbar never shows, or, where that cannot be, a task
+; in Task Scheduler (or, if Task Scheduler will not take one, a Run key entry). The updater leaves this
+; box unticked, and Windows starts ClearStart or not as before; the next live run moves a task or Run
+; key entry of an older version to the loader.
 Filename: "{app}\{#AppExe}"; Parameters: "--start-with-windows on"; StatusMsg: "Setting ClearStart to start when you sign in..."; Flags: runhidden waituntilterminated; Tasks: startup
+; Unticked on Setup's own pages: ClearStart does not start at sign-in. An update runs silently with the
+; box unticked, and changes nothing here.
+Filename: "{app}\{#AppExe}"; Parameters: "--start-with-windows off"; StatusMsg: "Setting ClearStart not to start when you sign in..."; Flags: runhidden waituntilterminated; Tasks: not startup; Check: not WizardSilent
 #ifdef EarlyStartup
-; Only from Setup's own pages: the box counts as ticked in an update too, which runs silently, and an
-; update must not turn early startup back on after it was switched off. It takes the place of the
-; task above.
-Filename: "{app}\{#AppExe}"; Parameters: "--early-startup on"; StatusMsg: "Setting ClearStart to start before Explorer..."; Flags: runhidden waituntilterminated; Tasks: earlystartup; Check: not WizardSilent
-; An update turns early startup back on when closing ClearStart turned it off (see PrepareToInstall).
-Filename: "{app}\{#AppExe}"; Parameters: "--early-startup on"; StatusMsg: "Setting ClearStart to start before Explorer..."; Flags: runhidden waituntilterminated; Check: WizardSilent and EarlyStartupWasTurnedOff
+; An update puts back what closing ClearStart took away (see PrepareToInstall).
+Filename: "{app}\{#AppExe}"; Parameters: "--start-with-windows on"; StatusMsg: "Setting ClearStart to start when you sign in..."; Flags: runhidden waituntilterminated; Check: WizardSilent and EarlyStartupWasTurnedOff
 #endif
 Filename: "{app}\{#AppExe}"; Description: "Start ClearStart now"; Flags: nowait postinstall skipifsilent
 
@@ -141,6 +132,8 @@ const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   ApprovedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run';
   ShellKey = 'Software\Microsoft\Windows NT\CurrentVersion\Winlogon';
+  { The loader's count of failed sign-ins (native\StartCount.h). }
+  ClearStartKey = 'Software\ClearStart';
   InstanceMutex = 'Local\ClearStart.SingleInstance';
   LoaderMutex = 'Local\ClearStart.EarlyLoader';
 
@@ -211,9 +204,9 @@ end;
 
   Under early startup, the loader from 0.4.0 and earlier stops a ClearStart that takes more than five
   seconds to close (showing the Windows taskbar on several monitors can take that long), and its lock can
-  outlast it for a moment. That loader also takes the stop for a failure and turns early startup off as it
-  goes. It is still the one running during an update, which is no failure, so the [Run] section turns
-  early startup back on once the new files are in. Later loaders give a normal close 30 seconds. }
+  outlast it for a moment. A loader from 0.21.0 and earlier also turns early startup off when it takes the
+  stop for a failure. It is still the one running during an update, which is no failure, so the [Run]
+  section turns early startup back on once the new files are in. Later loaders leave it on. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Exe: String;
@@ -302,6 +295,9 @@ begin
       Abort;
     end;
   end;
+
+  RegDeleteValue(HKCU, ClearStartKey, 'UnfinishedStarts');
+  RegDeleteKeyIfEmpty(HKCU, ClearStartKey);
 
   if RegQueryStringValue(HKCU, RunKey, 'ClearStart', Command) and
      (Pos(Uppercase(ExpandConstant('{app}\{#AppExe}')), Uppercase(Command)) > 0) then

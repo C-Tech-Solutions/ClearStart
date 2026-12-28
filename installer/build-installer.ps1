@@ -23,15 +23,15 @@ The Azure Artifact Signing metadata JSON. Defaults to the CLEARSTART_SIGNING_MET
 
 .PARAMETER NativeDir
 The folder native\build.ps1 stages the early-startup loader and guard and the Windows-key helper in
-(artifacts\early-startup). They go into the installer, signed with the rest when -Sign is given, and
-Setup then offers early startup as an option. Without it the installer has no early startup and no
-helper.
+(artifacts\early-startup). They go into the installer, signed with the rest when -Sign is given. How
+ClearStart starts with Windows depends on them, so -Sign, which is for builds that go to somebody,
+does not run without it. An unsigned installer without them starts ClearStart after Explorer.
 
 .EXAMPLE
 installer\build-installer.ps1
 
 .EXAMPLE
-installer\build-installer.ps1 -Sign -MetadataPath C:\signing\azure-artifact-signing.json
+installer\build-installer.ps1 -Sign -NativeDir artifacts\early-startup -MetadataPath C:\signing\azure-artifact-signing.json
 
 .EXAMPLE
 installer\build-installer.ps1 -Sign -NativeDir C:\build\artifacts\early-startup
@@ -48,6 +48,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Sign -and -not $NativeDir) {
+    throw 'A signed installer needs -NativeDir: without the early-startup loader ClearStart starts after Explorer.'
+}
 $root = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $root 'src\ClearStart.csproj'
 $script = Join-Path $PSScriptRoot 'ClearStart.iss'

@@ -20,11 +20,10 @@
   <img src="docs/images/hero.png" alt="A desktop with ClearStart's see-through taskbar along the bottom and its start menu open above it">
 </p>
 
-ClearStart draws its own taskbar and its own start menu. By default it runs as an ordinary
-program, and closing it brings the Windows taskbar back. An optional, experimental
-[early-startup loader](docs/early-startup.md) loads a guard inside Explorer before its taskbar
-is created. Setup turns it on unless you untick its box. It has passed sign-in tests on one PC;
-its failure recovery still needs desktop testing.
+ClearStart draws its own taskbar and its own start menu. Closing it brings the Windows taskbar
+back. When it starts with Windows, its [loader](docs/early-startup.md) starts it together with
+Explorer, with a guard inside Explorer that keeps the Windows taskbar from showing first. That has
+passed sign-in tests on one PC; its failure recovery still needs desktop testing.
 
 > [!IMPORTANT]
 > **This is an early preview.** Get the signed installer from the
@@ -110,12 +109,11 @@ and the Windows key can open it
 [over apps that run as administrator](docs/start-menu.md#the-windows-key-over-apps-running-as-administrator),
 through a box in Setup. A minimized window goes into [its button](docs/taskbar.md#app-buttons) on
 ClearStart's bar and opens back out of it, whichever edge the bar is on.
-[Early startup](docs/early-startup.md) is in the installer, ticked by default with Start with
-Windows, so ClearStart starts before Explorer and the Windows taskbar is not drawn at sign-in; it
-stays on when ClearStart takes a few seconds to close. From 0.9.0 a running ClearStart also
-[turns it back on](docs/early-startup.md#recovery) when an Explorer restart turns it off, unless
-the loader started that ClearStart; no Explorer restart has been run with that yet. Without
-early startup, ClearStart still cannot guarantee that the Windows taskbar is not drawn; see
+[Early startup](docs/early-startup.md), up to 0.21.0 an option of its own, is how ClearStart starts
+with Windows: before Explorer, so that the Windows taskbar is not drawn at sign-in. After a crash,
+Windows' own taskbar is back for the rest of the session, and the next sign-in
+[starts ClearStart early again](docs/early-startup.md#recovery). ClearStart still cannot guarantee
+that the Windows taskbar is never drawn; see
 [startup limits](docs/getting-started.md#how-soon-it-takes-over). A Windows taskbar on the top or a
 side of the screen, where Windows 11 cannot auto-hide it, is moved to the bottom while ClearStart
 runs and put back afterwards. Where Windows 11 has the taskbar's position in Settings, it moves
@@ -306,8 +304,8 @@ src\bin\Release\net10.0-windows\ClearStart.exe --restore
 Uninstalling does the same before it removes anything. None of this can happen in a preview,
 because a preview never hides the Windows taskbar.
 
-With ordinary startup, signing out with Start with Windows enabled leaves Windows' taskbar on auto-hide to reduce its
-visibility at the next sign-in. Normal Exit and `--restore` restore its previous setting. See
+Where ClearStart starts by the sign-in task instead of its loader, signing out with Start with Windows on leaves
+Windows' taskbar on auto-hide to reduce its visibility at the next sign-in. Normal Exit and `--restore` restore its previous setting. See
 [sign-out and recovery](docs/getting-started.md#between-signing-out-and-signing-in).
 
 ## Guides

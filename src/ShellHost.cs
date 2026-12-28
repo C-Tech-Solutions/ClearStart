@@ -280,8 +280,6 @@ internal sealed class ShellHost : IDisposable
             TaskbarGuard.Start();
             TaskbarEdge.BeforeRestart = BeforeExplorerRestart;
             TaskbarEdge.AfterMove = AfterTaskbarMove;
-            // What is put back later is early startup as it is now. It waits for the startup lock, so off this thread.
-            ThreadPool.QueueUserWorkItem(_ => EarlyStartup.NoteAtStart());
             // Which edge each Windows taskbar is docked to. A hidden taskbar still has its place on the screen.
             long step = StartTiming.BeginStep();
             FindWindowsTaskbars();
@@ -379,8 +377,8 @@ internal sealed class ShellHost : IDisposable
         {
             _dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
             {
-                // Off this thread: it asks Task Scheduler, which can take a moment.
-                if (!_disposed) ThreadPool.QueueUserWorkItem(_ => AutoStart.MoveToTask());
+                // The bars are up, so this start went well. Off this thread: it asks Task Scheduler, which can take a moment.
+                if (!_disposed) ThreadPool.QueueUserWorkItem(_ => EarlyStartup.KeepOn());
             }));
         }
     }
@@ -478,9 +476,9 @@ internal sealed class ShellHost : IDisposable
         _trayTimer.Stop();
         _trayHeld = false;
         TaskbarGuard.KeepInFront = false;
-        // Windows starting Explorer again can turn early startup off behind ClearStart's back (see EarlyStartup). Off
-        // this thread: turning it back on asks Task Scheduler, which can take a moment.
-        ThreadPool.QueueUserWorkItem(_ => EarlyStartup.PutBackIfDropped());
+        // With a loader of 0.21.0 or earlier still running, Explorer starting again took early startup away (see
+        // EarlyStartup). Off this thread: putting it back asks Task Scheduler, which can take a moment.
+        ThreadPool.QueueUserWorkItem(_ => EarlyStartup.KeepOn());
         if (!_trayStarted)
         {
             StartTray();
@@ -2060,6 +2058,7 @@ internal sealed class ShellHost : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        if (Mode == HostMode.Live) Step("check that the early-startup loader is there", EarlyStartup.CheckLoaderIsThere);
         bool startsAgain = Mode == HostMode.Live && sessionEnding && (EarlyStartup.IsEnabled || AutoStart.StartsAtSignIn());
         bool keepAutoHide = startsAgain && !EarlySession.Active && !EarlyStartup.IsEnabled;
         Log.Info(startsAgain ? "Shutting down; ClearStart starts again at the next sign-in" : "Shutting down");

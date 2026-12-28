@@ -1,5 +1,6 @@
 #include "Protocol.h"
 #include "TaskbarEdge.h"
+#include "StartCount.h"
 #include "detours.h"
 #include <objbase.h>
 #include <vector>
@@ -7,18 +8,8 @@
 static std::wstring modulePath, explorerPath;
 // The taskbar values put on the bottom before Explorer starts (see TaskbarEdge.h), as they were.
 static std::vector<TaskbarValue> changedEdges;
-constexpr wchar_t ShellKey[] = L"Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon";
-
-static void DisableOwnStartup() {
-    HKEY key = nullptr;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, ShellKey, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &key) != ERROR_SUCCESS) return;
-    wchar_t value[32768]{};
-    DWORD bytes = sizeof(value), type = 0;
-    const std::wstring expected = L"\"" + modulePath + L"\" --shell";
-    if (RegQueryValueExW(key, L"Shell", nullptr, &type, reinterpret_cast<BYTE*>(value), &bytes) == ERROR_SUCCESS
-        && type == REG_SZ && _wcsicmp(value, expected.c_str()) == 0) RegDeleteValueW(key, L"Shell");
-    RegCloseKey(key);
-}
+// Held by a running ClearStart (App.MutexName in src\App.xaml.cs).
+constexpr wchar_t InstanceMutex[] = L"Local\\ClearStart.SingleInstance";
 
 static bool Start(const std::wstring& path, DWORD flags, PROCESS_INFORMATION& process, LPCSTR dll = nullptr) {
     STARTUPINFOW info{};
@@ -45,7 +36,12 @@ static void NormalExplorer() {
     SetEnvironmentVariableW(LoaderVariable, nullptr);
     if (GetShellWindow()) return;
     PROCESS_INFORMATION process{};
-    if (Start(explorerPath, 0, process)) CloseProcess(process);
+    if (!Start(explorerPath, 0, process)) return;
+    // Until its desktop is there: a loader that Windows starts again meanwhile must find this one still at work, or the
+    // shell in place, and not begin a sign-in of its own beside it. An Explorer that ends without one is not waited for.
+    for (int attempt = 0; attempt < 100 && !GetShellWindow(); ++attempt)
+        if (WaitForSingleObject(process.hProcess, 100) != WAIT_TIMEOUT) break;
+    CloseProcess(process);
 }
 static std::string DllPath(const std::wstring& path) {
     // Detours' import path is ANSI. Use the short path if the install path cannot round-trip.
@@ -64,22 +60,45 @@ static std::string DllPath(const std::wstring& path) {
     return length > 0 && length < 32768 ? convert(shortPath) : std::string();
 }
 
-// ClearStart could not be started: the next sign-in uses Windows normally, the taskbar goes back on its own edge, and
-// plain Explorer starts.
+// ClearStart could not be started: the taskbar goes back on its own edge, and plain Explorer starts, for this session.
+// The next sign-in tries again (see StartCount.h).
 static void FallBack() {
-    DisableOwnStartup();
     PutTaskbarBack(HKEY_CURRENT_USER, changedEdges);
     NormalExplorer();
 }
 
+static std::wstring AppPath() {
+    return modulePath.substr(0, modulePath.find_last_of(L'\\')) + L"\\ClearStart.exe";
+}
+
+static bool ClearStartRuns() {
+    HANDLE instance = OpenMutexW(SYNCHRONIZE, FALSE, InstanceMutex);
+    // One that may not be opened is there too: a copy started as administrator.
+    if (!instance) return GetLastError() == ERROR_ACCESS_DENIED;
+    CloseHandle(instance);
+    return true;
+}
+
+// Early startup rests: Windows' own desktop first, with nothing in Explorer and nothing to wait for, and ClearStart
+// beside it the ordinary way. It waits for Explorer's taskbar by itself.
+static void OrdinaryStart() {
+    NormalExplorer();
+    PROCESS_INFORMATION process{};
+    if (Start(AppPath(), 0, process)) CloseProcess(process);
+}
+
 static int Run() {
     const std::wstring folder = modulePath.substr(0, modulePath.find_last_of(L'\\'));
-    const std::wstring appPath = folder + L"\\ClearStart.exe";
+    const std::wstring appPath = AppPath();
     const std::wstring guardPath = folder + L"\\ClearStart.ExplorerGuard.dll";
     const std::string guardAnsi = DllPath(guardPath);
     if (guardAnsi.empty() || GetFileAttributesW(appPath.c_str()) == INVALID_FILE_ATTRIBUTES
         || GetFileAttributesW(guardPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        FallBack(); return 1;
+        // A file is missing, or the guard cannot be named to Explorer. ClearStart itself can still run the ordinary way,
+        // and one that finds the loader's files gone sets Windows to start it without them (src\EarlyStartup.cs).
+        PutTaskbarBack(HKEY_CURRENT_USER, changedEdges);
+        OrdinaryStart();
+        return 1;
     }
     GUID id{};
     wchar_t guid[40]{};
@@ -120,6 +139,7 @@ static int Run() {
     SetEnvironmentVariableW(TokenVariable, nullptr);
     SetEnvironmentVariableW(LoaderVariable, nullptr);
     if (success) {
+        FinishStart(HKEY_CURRENT_USER, ClearStartKey);
         HANDLE running[] = { release, application.hProcess, explorer.hProcess };
         while (WaitForMultipleObjects(3, running, FALSE, 1000) == WAIT_TIMEOUT) {
             if (HeartbeatExpired(state)) {
@@ -144,14 +164,15 @@ static int Run() {
     if (state->failed) success = false;
     DWORD finalCode = 0;
     if (application.hProcess && GetExitCodeProcess(application.hProcess, &finalCode) && finalCode != 0) success = false;
-    if (!success) DisableOwnStartup();
+    // A failure ends early startup for this session only. The shell entry stays, so the next sign-in starts ClearStart
+    // early again; one that never got its bars up is counted (see StartCount.h).
     // If the guarded shell failed during startup or crashed later, start plain Explorer once.
     if (explorer.hProcess && WaitForSingleObject(explorer.hProcess, 0) == WAIT_TIMEOUT && !GetShellWindow()) {
         TerminateProcess(explorer.hProcess, ERROR_PROCESS_ABORTED);
         WaitForSingleObject(explorer.hProcess, 5000);
     }
-    // ClearStart may not have put the taskbar back on its own edge (it never ran, crashed or was stopped), and it does
-    // not start at the next sign-in. Writing the same values again does no harm if it did.
+    // ClearStart may not have put the taskbar back on its own edge (it never ran, crashed or was stopped). Writing the
+    // same values again does no harm if it did. The next sign-in puts the taskbar on the bottom again.
     if (!success) PutTaskbarBack(HKEY_CURRENT_USER, changedEdges);
     NormalExplorer();
     // A newly started plain Explorer needs time to recreate its bars before we can restore auto-hide.
@@ -176,11 +197,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command, int) {
     explorerPath = std::wstring(windows) + L"\\explorer.exe";
     HANDLE single = CreateMutexW(nullptr, TRUE, L"Local\\ClearStart.EarlyLoader");
     if (!single || GetLastError() == ERROR_ALREADY_EXISTS) return 2;
-    int result = 1;
-    // Before any Explorer starts: it reads the taskbar's edge only then (see TaskbarEdge.h).
-    PutTaskbarOnBottom(HKEY_CURRENT_USER, ExplorerKey, ClearStartRecordFile().c_str(), &changedEdges);
-    try { result = Run(); }
-    catch (...) { FallBack(); }
+    int result = 0;
+    if (ClearStartRuns() || GetSystemMetrics(SM_CLEANBOOT) != 0) {
+        // Explorer ended or crashed beside a ClearStart that this loader did not start, and Windows starts its shell
+        // command again: that ClearStart carries on beside a plain Explorer. Or this is Safe Mode, the way in when
+        // something at sign-in is broken: Windows' own desktop and nothing else.
+        NormalExplorer();
+    } else if (!BeginStart(HKEY_CURRENT_USER, ClearStartKey)) {
+        OrdinaryStart();
+    } else {
+        // Before any Explorer starts: it reads the taskbar's edge only then (see TaskbarEdge.h).
+        PutTaskbarOnBottom(HKEY_CURRENT_USER, ExplorerKey, ClearStartRecordFile().c_str(), &changedEdges);
+        try { result = Run(); }
+        catch (...) { FallBack(); result = 1; }
+    }
     ReleaseMutex(single);
     CloseHandle(single);
     return result;
