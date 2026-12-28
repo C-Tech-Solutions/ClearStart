@@ -79,26 +79,32 @@ static bool ClearStartRuns() {
     return true;
 }
 
-// Early startup rests: Windows' own desktop first, with nothing in Explorer and nothing to wait for, and ClearStart
-// beside it the ordinary way. It waits for Explorer's taskbar by itself.
-static void OrdinaryStart() {
-    NormalExplorer();
-    PROCESS_INFORMATION process{};
-    if (Start(AppPath(), 0, process)) CloseProcess(process);
+// The running Explorer that has the desktop, or null. It is only waited on, never ended.
+static HANDLE ShellProcess() {
+    DWORD pid = 0;
+    const HWND shell = GetShellWindow();
+    if (!shell || !GetWindowThreadProcessId(shell, &pid)) return nullptr;
+    return OpenProcess(SYNCHRONIZE, FALSE, pid);
 }
 
-static int Run() {
+// Starts Explorer and ClearStart, and watches both until one of them ends. guarded: ClearStart is up before Explorer's
+// desktop shows, with the guard in Explorer. Otherwise plain Explorer has its desktop first, with nothing in it and
+// nobody waiting, and ClearStart comes up beside it. It is watched there too: one that hides the Windows taskbar and
+// then hangs or crashes is ended, and the taskbar shown again.
+static int Run(bool guarded) {
     const std::wstring folder = modulePath.substr(0, modulePath.find_last_of(L'\\'));
     const std::wstring appPath = AppPath();
     const std::wstring guardPath = folder + L"\\ClearStart.ExplorerGuard.dll";
-    const std::string guardAnsi = DllPath(guardPath);
-    if (guardAnsi.empty() || GetFileAttributesW(appPath.c_str()) == INVALID_FILE_ATTRIBUTES
-        || GetFileAttributesW(guardPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        // A file is missing, or the guard cannot be named to Explorer. ClearStart itself can still run the ordinary way,
-        // and one that finds the loader's files gone sets Windows to start it without them (src\EarlyStartup.cs).
+    const std::string guardAnsi = guarded ? DllPath(guardPath) : std::string();
+    if (GetFileAttributesW(appPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        FallBack(); return 1;
+    }
+    if (guarded && (guardAnsi.empty() || GetFileAttributesW(guardPath.c_str()) == INVALID_FILE_ATTRIBUTES)) {
+        // ClearStart itself can still run beside plain Explorer, and one that finds the guard gone sets Windows to start
+        // it without the loader (src\EarlyStartup.cs).
         PutTaskbarBack(HKEY_CURRENT_USER, changedEdges);
-        OrdinaryStart();
-        return 1;
+        changedEdges.clear();
+        return Run(false);
     }
     GUID id{};
     wchar_t guid[40]{};
@@ -118,21 +124,30 @@ static int Run() {
     *state = {};
     state->version = 1;
     state->enabled = 1;
-    SetEnvironmentVariableW(TokenVariable, token.c_str());
-    SetEnvironmentVariableW(LoaderVariable, std::to_wstring(GetCurrentProcessId()).c_str());
     PROCESS_INFORMATION application{}, explorer{};
     bool success = false, resumed = false;
+    if (!guarded) {
+        // Before the variables below are set: this Explorer takes no part in the handshake.
+        NormalExplorer();
+        explorer.hProcess = ShellProcess();
+    }
+    SetEnvironmentVariableW(TokenVariable, token.c_str());
+    SetEnvironmentVariableW(LoaderVariable, std::to_wstring(GetCurrentProcessId()).c_str());
     // Establish the exact app PID before Explorer can load the guard. The app waits suspended.
-    if (Start(appPath, CREATE_SUSPENDED, application)) {
+    // Without an Explorer to watch, ClearStart is not started: when that Explorer ended, nobody would start another.
+    if ((guarded || explorer.hProcess) && Start(appPath, CREATE_SUSPENDED, application)) {
         state->appPid = application.dwProcessId;
-        if (Start(explorerPath, 0, explorer, guardAnsi.c_str())) {
+        bool explorerReady = !guarded;
+        if (guarded && Start(explorerPath, 0, explorer, guardAnsi.c_str())) {
             HANDLE loaded[] = { attached, explorer.hProcess };
-            if (WaitForMultipleObjects(2, loaded, FALSE, 10000) == WAIT_OBJECT_0 && state->enabled) {
-                resumed = ResumeThread(application.hThread) != static_cast<DWORD>(-1);
-                if (resumed) {
-                    HANDLE startup[] = { ready, application.hProcess, explorer.hProcess, release };
-                    success = WaitForMultipleObjects(4, startup, FALSE, StartupTimeout) == WAIT_OBJECT_0;
-                }
+            explorerReady = WaitForMultipleObjects(2, loaded, FALSE, 10000) == WAIT_OBJECT_0 && state->enabled;
+        }
+        if (explorerReady) {
+            resumed = ResumeThread(application.hThread) != static_cast<DWORD>(-1);
+            if (resumed) {
+                HANDLE startup[] = { ready, application.hProcess, explorer.hProcess, release };
+                success = WaitForMultipleObjects(4, startup, FALSE, guarded ? StartupTimeout : UnguardedStartupTimeout)
+                    == WAIT_OBJECT_0;
             }
         }
     }
@@ -204,11 +219,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command, int) {
         // something at sign-in is broken: Windows' own desktop and nothing else.
         NormalExplorer();
     } else if (!BeginStart(HKEY_CURRENT_USER, ClearStartKey)) {
-        OrdinaryStart();
+        // Early startup rests (see StartCount.h).
+        try { result = Run(false); }
+        catch (...) { FallBack(); result = 1; }
     } else {
         // Before any Explorer starts: it reads the taskbar's edge only then (see TaskbarEdge.h).
         PutTaskbarOnBottom(HKEY_CURRENT_USER, ExplorerKey, ClearStartRecordFile().c_str(), &changedEdges);
-        try { result = Run(); }
+        try { result = Run(true); }
         catch (...) { FallBack(); result = 1; }
     }
     ReleaseMutex(single);

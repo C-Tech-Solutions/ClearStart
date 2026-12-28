@@ -55,8 +55,10 @@ again at the next sign-in, by itself. You can also start it by hand before then.
   triggers recovery; sleep and hibernation time are excluded. A slow or overloaded UI can therefore
   deliberately fall back to Windows for the rest of the session.
 - **It fails at two sign-ins in a row.** Waiting for it every time would hold each sign-in up. So the
-  third starts plain Explorer at once, and ClearStart beside it the ordinary way. As soon as a
-  ClearStart has its bars up, whichever way it was started, the next sign-in is early again. The
+  third starts plain Explorer at once, and ClearStart beside it without the guard. The loader watches it
+  there too: a ClearStart that has no bars up after 60 seconds, or crashes, is ended and the Windows
+  taskbar shown again. As soon as a ClearStart has its bars up, whichever way it was started, the next
+  sign-in is early again. The
   loader keeps the count in `HKCU\Software\ClearStart`, `UnfinishedStarts`; a start cut short by a
   hang or a power cut counts too.
 - **Safe Mode.** The loader starts plain Explorer and nothing else.
@@ -182,7 +184,8 @@ started beside a running ClearStart) have been checked on made-up values only. U
    readiness, app crash after readiness, a UI stall exceeding 15 awake seconds, and loader exit.
    Verify a usable Windows desktop each time, and an early start at the next sign-in once the cause is gone.
 6. Make the app fail before readiness at two sign-ins in a row. Verify that the third brings up plain
-   Explorer without a wait, with ClearStart beside it, and that the fourth is early.
+   Explorer without a wait, with ClearStart beside it, and that the fourth is early. Then let it hang at
+   the third too, and verify that the Windows taskbar comes back.
 7. End Explorer beside a ClearStart the loader started, and beside one started by hand.
 8. Sign in in Safe Mode. Verify Windows' own desktop.
 9. Test sleep/resume and hibernation, and a cancelled sign-out. Confirm recovery never kills an unrelated

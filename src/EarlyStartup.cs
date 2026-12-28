@@ -113,9 +113,9 @@ internal static class EarlyStartup
     }
 
     /// <summary>
-    /// This live copy's bars are up, or Explorer has settled after it started again: sees to it that Windows starts this
-    /// copy early, if it starts it at all (<see cref="StartupPlan.Next"/>), and takes the loader's count of failed
-    /// sign-ins away. Asks Task Scheduler, so not for the window thread.
+    /// This live copy has started, or Explorer has settled after it started again: sees to it that Windows starts this
+    /// copy early, if it starts it at all (<see cref="StartupPlan.Next"/>). Asks Task Scheduler, so not for the window
+    /// thread.
     /// </summary>
     public static void KeepOn()
     {
@@ -123,7 +123,6 @@ internal static class EarlyStartup
         {
             AutoStart.ChangeStartup(() =>
             {
-                ForgetUnfinishedStarts();
                 string? whyNot = WhyNot();
                 bool recorded = Recorded(RecordFile, Command);
                 StartupPlan.Ordinary ordinary;
@@ -195,8 +194,9 @@ internal static class EarlyStartup
     }
 
     /// <summary>
-    /// Takes away the loader's count of sign-ins at which the bars never came up (native\StartCount.h): ClearStart has
-    /// come up properly, or the user has just asked for it at sign-in.
+    /// Takes away the loader's count of sign-ins at which the bars never came up (native\StartCount.h): the bars are up,
+    /// or the user has just asked for ClearStart at sign-in. Not for a start that brought up no bars. The loader does this
+    /// itself for the ClearStart it started.
     /// </summary>
     internal static void ForgetUnfinishedStarts()
     {

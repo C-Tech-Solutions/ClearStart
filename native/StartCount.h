@@ -5,8 +5,8 @@
 // that time, and the next sign-in tries again. A ClearStart that cannot start at all would hold every sign-in up for as
 // long as the loader waits, though. So the loader counts a start before it begins, and takes the count away once the
 // bars are up; a start that hangs, crashes or ends in a power cut stays counted. After StartsBeforeRest of them the
-// loader starts plain Explorer at once, and ClearStart beside it the ordinary way. The first ClearStart that comes up
-// properly, however it was started, takes the count away (src\EarlyStartup.cs), and the next sign-in is early again.
+// loader starts plain Explorer at once, and ClearStart beside it. The first ClearStart that comes up properly takes the
+// count away, whether the loader started it or not (src\EarlyStartup.cs), and the next sign-in is early again.
 #include <windows.h>
 
 // Kept in step with EarlyStartup.cs and installer\ClearStart.iss.

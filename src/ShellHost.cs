@@ -377,7 +377,7 @@ internal sealed class ShellHost : IDisposable
         {
             _dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
             {
-                // The bars are up, so this start went well. Off this thread: it asks Task Scheduler, which can take a moment.
+                // Off this thread: it asks Task Scheduler, which can take a moment.
                 if (!_disposed) ThreadPool.QueueUserWorkItem(_ => EarlyStartup.KeepOn());
             }));
         }
@@ -1314,6 +1314,7 @@ internal sealed class ShellHost : IDisposable
             {
                 HasRenderedBars = true;
                 Log.Info($"Taskbars docked, {StartTiming.Describe()}");
+                if (Mode == HostMode.Live && !EarlySession.Active) ThreadPool.QueueUserWorkItem(_ => EarlyStartup.ForgetUnfinishedStarts());
             }
             // A display can wake after the initial build failed. Every successful build signals; EarlySession acts once.
             if (Mode == HostMode.Live) EarlySession.BarsReady();
