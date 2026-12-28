@@ -125,7 +125,32 @@ internal static class EarlyStartup
             {
                 ForgetUnfinishedStarts();
                 string? whyNot = WhyNot();
-                switch (StartupPlan.Next(ReadShell(), Recorded(RecordFile, Command), Command, AutoStart.ReadOrdinary(), whyNot == null))
+                bool recorded = Recorded(RecordFile, Command);
+                StartupPlan.Ordinary ordinary;
+                if (whyNot != null && IsEnabled)
+                {
+                    // First, and whatever Task Scheduler answers: an entry whose loader is gone would leave the next
+                    // sign-in without a desktop.
+                    RemoveEntry();
+                    recorded = true;
+                    try
+                    {
+                        ordinary = AutoStart.ReadOrdinary();
+                    }
+                    catch (Exception ex)
+                    {
+                        AutoStart.StartFromRunKey();
+                        Forget(RecordFile, Command);
+                        Log.Warn($"Windows starts ClearStart after Explorer, from the Run key, because {whyNot} and the sign-in " +
+                            "task could not be read: " + ex.Message);
+                        return;
+                    }
+                }
+                else
+                {
+                    ordinary = AutoStart.ReadOrdinary();
+                }
+                switch (StartupPlan.Next(ReadShell(), recorded, Command, ordinary, whyNot == null))
                 {
                     case StartupPlan.Step.Remember:
                         Remember(RecordFile, Command);

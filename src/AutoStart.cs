@@ -137,10 +137,13 @@ internal static class AutoStart
         }
     }
 
-    /// <summary>Has Windows start this copy from the Run key, asking no other program. Under the startup lock.</summary>
+    /// <summary>
+    /// Has Windows start this copy from the Run key, asking no other program. Not over an entry that is there already:
+    /// that is another copy's, or this one's own. Under the startup lock.
+    /// </summary>
     internal static void StartFromRunKey()
     {
-        if (ThisProgram is { } program) WriteRunEntry(program);
+        if (ThisProgram is { } program && RunEntryTarget() == null) WriteRunEntry(program);
     }
 
     /// <summary>
@@ -156,9 +159,8 @@ internal static class AutoStart
         {
             if (target != null && !SamePath(target, ThisProgram)) return StartupPlan.Ordinary.AnotherCopy;
         }
-        return task is { Enabled: true, Program: not null } || (run != null && !SwitchedOffInWindows())
-            ? StartupPlan.Ordinary.ThisCopy
-            : StartupPlan.Ordinary.Off;
+        if (task is { Enabled: true, Program: not null } || (run != null && !SwitchedOffInWindows())) return StartupPlan.Ordinary.ThisCopy;
+        return task != null || run != null ? StartupPlan.Ordinary.SwitchedOff : StartupPlan.Ordinary.Off;
     }
 
     /// <summary>

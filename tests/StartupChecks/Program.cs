@@ -55,7 +55,8 @@ internal static class Program
         const string mine = "\"C:\\Programs\\ClearStart\\ClearStart.Loader.exe\" --shell";
         const string other = "\"D:\\Dev\\ClearStart\\ClearStart.Loader.exe\" --shell";
         const string foreign = "C:\\Tools\\othershell.exe";
-        const StartupPlan.Ordinary off = StartupPlan.Ordinary.Off, own = StartupPlan.Ordinary.ThisCopy, another = StartupPlan.Ordinary.AnotherCopy;
+        const StartupPlan.Ordinary off = StartupPlan.Ordinary.Off, own = StartupPlan.Ordinary.ThisCopy,
+            another = StartupPlan.Ordinary.AnotherCopy, switchedOff = StartupPlan.Ordinary.SwitchedOff;
 
         // (the shell entry, on record, the ordinary entry, early startup can be used) and what that calls for.
         var cases = new (string Name, string? Shell, bool Recorded, StartupPlan.Ordinary Ordinary, bool Available, StartupPlan.Step Want)[]
@@ -68,6 +69,10 @@ internal static class Program
             ("the entry gone, an ordinary entry in its place", null, true, own, true, StartupPlan.Step.SetUp),
             ("an ordinary entry only", null, false, own, true, StartupPlan.Step.SetUp),
             ("switched off", null, false, off, true, StartupPlan.Step.None),
+
+            ("switched off in Windows' lists", null, false, switchedOff, true, StartupPlan.Step.None),
+            ("switched off in Windows' lists, the entry gone and still on record", null, true, switchedOff, true, StartupPlan.Step.Forget),
+            ("early, and an old entry switched off in Windows' lists", mine, true, switchedOff, true, StartupPlan.Step.None),
 
             ("another program is the shell", foreign, false, own, true, StartupPlan.Step.None),
             ("another program became the shell", foreign, true, off, true, StartupPlan.Step.Forget),
@@ -82,8 +87,8 @@ internal static class Program
             ("not possible here, switched off", null, false, off, false, StartupPlan.Step.None),
             ("not possible any more, and nothing starts ClearStart", null, true, off, false, StartupPlan.Step.SetUp),
             ("not possible any more, an ordinary entry", null, true, own, false, StartupPlan.Step.Forget),
-            ("not possible any more, the entry still there", mine, true, off, false, StartupPlan.Step.SetUp),
-            ("not possible any more, both entries there", mine, false, own, false, StartupPlan.Step.SetUp),
+            ("not possible any more, another copy starts the ordinary way", null, true, another, false, StartupPlan.Step.Forget),
+            ("not possible any more, switched off in Windows' lists", null, true, switchedOff, false, StartupPlan.Step.Forget),
             ("not possible beside another program", foreign, true, off, false, StartupPlan.Step.Forget),
         };
         foreach (var c in cases)
