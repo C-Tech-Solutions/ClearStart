@@ -178,7 +178,7 @@ What is sent, and when, is under [Weather](taskbar.md#weather) in the taskbar gu
 
 | Setting | What it does |
 | --- | --- |
-| Start with Windows | Starts ClearStart when you sign in. See [Getting started](getting-started.md#start-with-windows) |
+| Start with Windows | Starts ClearStart when you sign in, [before the Windows taskbar shows](early-startup.md). See [Getting started](getting-started.md#start-with-windows) |
 | Updates | The version you are running and what the updater is doing, with **Check now**. Once a newer version is out, **Install** and **What's new** join it. A copy that does not update itself shows **Download** instead, which opens the release on GitHub, and says why under the switches. See [Updates](updates.md) |
 | Check for updates automatically | On by default: asks GitHub a couple of minutes after ClearStart starts or the PC wakes, and then every four hours |
 | Install updates automatically | Off by default: downloads a newer version as soon as an automatic check finds one, and installs it once nobody has used the PC for ten minutes. With **Check for updates automatically** off, nothing is downloaded until you click **Install** |

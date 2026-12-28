@@ -11,7 +11,7 @@
 // its own, which Explorer goes by over the older values. It is put on the bottom here too, where Windows has it.
 //
 // When early startup fails, the loader puts the values back as they were before it starts plain Explorer: ClearStart
-// may not have put the taskbar back on its own edge, and does not start at the next sign-in.
+// may not have put the taskbar back on its own edge, and Windows' own taskbar is the one in use for that session.
 #include <windows.h>
 #include <shlobj.h>
 #include <string>

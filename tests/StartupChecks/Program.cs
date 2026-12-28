@@ -28,6 +28,7 @@ internal static class Program
             WholeFiles();
             WaitsNamed();
             NetworkLooks();
+            StartsEarly();
         }
         catch (Exception ex)
         {
@@ -36,13 +37,65 @@ internal static class Program
             Console.WriteLine("FAIL: " + ex);
             return 1;
         }
-        Console.WriteLine("PASS: lazy pins, taskbar icon priority, grouped reveal, fallback/rebinding, animation and disposal, shared pin resolution, windows on their pins, clock turns, whole-file saves, waits named, network looks");
+        Console.WriteLine("PASS: lazy pins, taskbar icon priority, grouped reveal, fallback/rebinding, animation and disposal, shared pin resolution, windows on their pins, clock turns, whole-file saves, waits named, network looks, starting early");
         return 0;
     }
 
     private static void Check(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
+    }
+
+    /// <summary>
+    /// Whatever Windows was set to start, a running ClearStart must leave it starting this copy early, and must never
+    /// take the place of another shell, of another copy, or of a user who switched Start with Windows off.
+    /// </summary>
+    private static void StartsEarly()
+    {
+        const string mine = "\"C:\\Programs\\ClearStart\\ClearStart.Loader.exe\" --shell";
+        const string other = "\"D:\\Dev\\ClearStart\\ClearStart.Loader.exe\" --shell";
+        const string foreign = "C:\\Tools\\othershell.exe";
+        const StartupPlan.Ordinary off = StartupPlan.Ordinary.Off, own = StartupPlan.Ordinary.ThisCopy,
+            another = StartupPlan.Ordinary.AnotherCopy, switchedOff = StartupPlan.Ordinary.SwitchedOff;
+
+        // (the shell entry, on record, the ordinary entry, early startup can be used) and what that calls for.
+        var cases = new (string Name, string? Shell, bool Recorded, StartupPlan.Ordinary Ordinary, bool Available, StartupPlan.Step Want)[]
+        {
+            ("early and on record", mine, true, off, true, StartupPlan.Step.None),
+            ("early, in other letter case", mine.ToUpperInvariant(), true, off, true, StartupPlan.Step.None),
+            ("early and not on record", mine, false, off, true, StartupPlan.Step.Remember),
+            ("early, and an ordinary entry beside it", mine, true, own, true, StartupPlan.Step.SetUp),
+            ("the entry gone and still on record", null, true, off, true, StartupPlan.Step.SetUp),
+            ("the entry gone, an ordinary entry in its place", null, true, own, true, StartupPlan.Step.SetUp),
+            ("an ordinary entry only", null, false, own, true, StartupPlan.Step.SetUp),
+            ("switched off", null, false, off, true, StartupPlan.Step.None),
+
+            ("switched off in Windows' lists", null, false, switchedOff, true, StartupPlan.Step.None),
+            ("switched off in Windows' lists, the entry gone and still on record", null, true, switchedOff, true, StartupPlan.Step.Forget),
+            ("early, and an old entry switched off in Windows' lists", mine, true, switchedOff, true, StartupPlan.Step.None),
+
+            ("another program is the shell", foreign, false, own, true, StartupPlan.Step.None),
+            ("another program became the shell", foreign, true, off, true, StartupPlan.Step.Forget),
+            ("another copy starts early", other, false, off, true, StartupPlan.Step.None),
+            ("another copy starts early now", other, true, off, true, StartupPlan.Step.Forget),
+            ("another copy starts the ordinary way", null, false, another, true, StartupPlan.Step.None),
+            ("another copy starts the ordinary way now", null, true, another, true, StartupPlan.Step.Forget),
+            ("early, and another copy the ordinary way", mine, false, another, true, StartupPlan.Step.Remember),
+            ("early and on record, and another copy the ordinary way", mine, true, another, true, StartupPlan.Step.None),
+
+            ("not possible here, an ordinary entry", null, false, own, false, StartupPlan.Step.None),
+            ("not possible here, switched off", null, false, off, false, StartupPlan.Step.None),
+            ("not possible any more, and nothing starts ClearStart", null, true, off, false, StartupPlan.Step.SetUp),
+            ("not possible any more, an ordinary entry", null, true, own, false, StartupPlan.Step.Forget),
+            ("not possible any more, another copy starts the ordinary way", null, true, another, false, StartupPlan.Step.Forget),
+            ("not possible any more, switched off in Windows' lists", null, true, switchedOff, false, StartupPlan.Step.Forget),
+            ("not possible beside another program", foreign, true, off, false, StartupPlan.Step.Forget),
+        };
+        foreach (var c in cases)
+        {
+            var got = StartupPlan.Next(c.Shell, c.Recorded, mine, c.Ordinary, c.Available);
+            Check(got == c.Want, $"Starting early: {c.Name} should give {c.Want}, not {got}");
+        }
     }
 
     private static void WholeFiles()

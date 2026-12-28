@@ -6,17 +6,18 @@ using Microsoft.Win32;
 namespace ClearStart;
 
 /// <summary>
-/// "Start with Windows".
+/// "Start with Windows": whether Windows starts ClearStart when the user signs in, and by what.
 ///
-/// ClearStart is started by a task in Task Scheduler that runs as the user when they sign in. Windows runs it as the
-/// session starts, without waiting for Explorer, so ClearStart can hide the Windows taskbar as it first appears.
-/// Earlier versions used an entry under the user's Run key instead. Windows starts those only once Explorer is up,
-/// and then holds them back (by more than a minute and a half, on the machine this was written on), so the Windows
-/// taskbar showed until ClearStart arrived. A live run moves such an entry to the task (<see cref="MoveToTask"/>).
+/// ClearStart is started early, by its loader in Explorer's place, so that the Windows taskbar never shows
+/// (<see cref="EarlyStartup"/>). Where that cannot be, on an ARM64 PC or beside a shell somebody else set, a task in Task
+/// Scheduler starts it as the user signs in. Windows runs that as the session starts, without waiting for Explorer, so
+/// ClearStart can hide the Windows taskbar soon after it appears. If Task Scheduler refuses the task, an entry under the
+/// user's Run key is the last resort: Windows starts those only once Explorer is up, and then holds them back (by more
+/// than a minute and a half, on the machine this was written on).
 ///
-/// A user can make a task that runs as themselves without administrator rights. If Task Scheduler refuses anyway,
-/// the Run key entry is the fallback. Both start ClearStart with no arguments, which is the real thing (in place of
-/// the Windows taskbar), not a preview. Removing the task and the entry undoes it; nothing else is touched.
+/// None of the three needs administrator rights, and all of them start ClearStart with no arguments, which is the real
+/// thing (in place of the Windows taskbar), not a preview. A live run moves this copy's task or Run key entry to early
+/// startup (<see cref="EarlyStartup.KeepOn"/>). Switching off removes all three; nothing else is touched.
 /// </summary>
 internal static class AutoStart
 {
@@ -80,7 +81,7 @@ internal static class AutoStart
     {
         if (!enabled)
         {
-            EarlyStartup.Disable();
+            EarlyStartup.TurnOff();
             // The Run key first: it is what is used when Task Scheduler cannot be reached, and then so is deleting the task.
             DeleteRunEntry();
             DeleteTask();
@@ -88,75 +89,97 @@ internal static class AutoStart
             return;
         }
 
-        if (EarlyStartup.IsEnabled) return;
-        if (EarlyStartup.Target != null)
-            throw new InvalidOperationException("Another copy uses early startup. Disable it from that copy before changing startup here.");
+        if (!EarlyStartup.IsEnabled && EarlyStartup.Target != null)
+            throw new InvalidOperationException("Another copy of ClearStart is set to start with Windows. Switch Start with Windows off in that copy first.");
+        EarlyStartup.ForgetUnfinishedStarts();
+        StartThisCopy();
+    }
 
+    /// <summary>
+    /// Has Windows start this copy at sign-in, and no other: early, or the ordinary way where early startup cannot be
+    /// used or turned on. Called under the startup lock.
+    /// </summary>
+    internal static void StartThisCopy()
+    {
         string program = ThisProgram ?? throw new InvalidOperationException("Cannot tell where ClearStart is running from");
+        string? whyNot = EarlyStartup.WhyNot();
+        if (whyNot == null)
+        {
+            try
+            {
+                // First: beside early startup, an ordinary entry would start ClearStart a second time.
+                DeleteRunEntry();
+                DeleteTask();
+                EarlyStartup.TurnOn();
+                Log.Info("Start with Windows: on, before Explorer. It takes effect at the next sign-in");
+                return;
+            }
+            catch (Exception ex)
+            {
+                // Below, so that ClearStart is started one way or the other.
+                whyNot = "early startup could not be turned on (" + ex.Message + ")";
+            }
+        }
+
+        try { EarlyStartup.TurnOff(); }
+        catch (Exception ex) { Log.Warn("Could not take early startup away: " + ex.Message); }
         if (RegisterTask(program))
         {
             DeleteRunEntry();
-            Log.Info("Start with Windows: on, by a task in Task Scheduler");
+            Log.Info("Start with Windows: on, by a task in Task Scheduler, because " + whyNot);
         }
         else
         {
             try { DeleteTask(); }
             catch (Exception ex) { Log.Warn("Could not remove the old sign-in task: " + ex.Message); }
             WriteRunEntry(program);
-            Log.Info("Start with Windows: on, by the Run key (Task Scheduler would not take the task)");
+            Log.Info("Start with Windows: on, by the Run key (Task Scheduler would not take the task), because " + whyNot);
         }
-        // Ordinary startup is the user's choice now: an early-startup entry that went missing earlier is not put back
-        // over it.
-        EarlyStartup.ForgetRecord();
     }
 
     /// <summary>
-    /// Sets Windows to start this copy the ordinary way, because early startup's entry has gone and turning early
-    /// startup on had taken the ordinary one away (see <see cref="EarlyStartup.NoteAtStart"/>). Not when Windows is
-    /// already set to start a copy, this one or another, even one that is switched off: that is left as it is. Called
-    /// under the startup lock.
+    /// Has Windows start this copy from the Run key, asking no other program. Not over an entry that is there already:
+    /// that is another copy's, or this one's own. Under the startup lock.
     /// </summary>
-    /// <returns>True if it was set; false if Windows was already set to start a copy.</returns>
-    /// <exception cref="Exception">The sign-in task could not be read, or no startup entry could be written.</exception>
-    internal static bool TurnOnInPlaceOfEarlyStartup()
+    internal static void StartFromRunKey()
     {
-        // As Target, but a sign-in task that cannot be read is an error here and not "no task". Nobody asked for this
-        // change, so it is made only once it is known that Windows starts no copy; the caller tries again at the
-        // next start.
-        string? starts = EarlyStartup.Target
-            ?? (ReadTask(throwOnError: true) is { } task ? task.Program : RunEntryTarget());
-        if (starts != null) return false;
-        SetCore(true);
-        return true;
+        if (ThisProgram is { } program && RunEntryTarget() == null) WriteRunEntry(program);
     }
 
     /// <summary>
-    /// Moves "Start with Windows" from the Run key entry an earlier version wrote to the task, which starts ClearStart
-    /// sooner. Only when the entry starts this copy and is not switched off in Windows; otherwise nothing changes.
+    /// The task and the Run key entry, read for <see cref="StartupPlan.Next"/>. Another copy counts even if it is
+    /// switched off: it is somebody's, and is left as it is.
     /// </summary>
-    public static void MoveToTask()
+    /// <exception cref="Exception">The sign-in task could not be read.</exception>
+    internal static StartupPlan.Ordinary ReadOrdinary()
     {
-        try
+        var task = ReadTask(throwOnError: true);
+        string? run = RunEntryTarget();
+        foreach (string? target in new[] { task?.Program, run })
         {
-            ChangeStartup(() =>
-            {
-                if (EarlyStartup.IsEnabled) return;
-                string? program = ThisProgram;
-                if (program == null || !SamePath(RunEntryTarget(), program) || SwitchedOffInWindows()) return;
-                if (!RegisterTask(program)) return;
-                DeleteRunEntry();
-                Log.Info("Start with Windows moved from the Run key to a task in Task Scheduler, which starts ClearStart sooner");
-            });
+            if (target != null && !SamePath(target, ThisProgram)) return StartupPlan.Ordinary.AnotherCopy;
         }
-        catch (Exception ex)
-        {
-            Log.Warn("Could not move Start with Windows to Task Scheduler: " + ex.Message);
-        }
+        if (task is { Enabled: true, Program: not null } || (run != null && !SwitchedOffInWindows())) return StartupPlan.Ordinary.ThisCopy;
+        return task != null || run != null ? StartupPlan.Ordinary.SwitchedOff : StartupPlan.Ordinary.Off;
+    }
+
+    /// <summary>
+    /// Moves this copy from the Run key to the task, which starts it sooner, where early startup cannot be used. Only
+    /// when the entry starts this copy and is not switched off in Windows. Called under the startup lock.
+    /// </summary>
+    internal static void MoveToTask()
+    {
+        string? program = ThisProgram;
+        if (program == null || !SamePath(RunEntryTarget(), program) || SwitchedOffInWindows()) return;
+        if (!RegisterTask(program)) return;
+        DeleteRunEntry();
+        Log.Info("Start with Windows moved from the Run key to a task in Task Scheduler, which starts ClearStart sooner");
     }
 
     /// <summary>
     /// "ClearStart.exe --start-with-windows on|off", which Setup runs. "on" is the settings switch. "off" takes away
-    /// only what starts this copy, so uninstalling one copy leaves another copy's start alone. Returns the exit code.
+    /// only what starts this copy, so uninstalling one copy leaves another copy's start alone. "--early-startup on|off",
+    /// from when starting early was a choice of its own, does the same. Returns the exit code.
     /// </summary>
     public static int RunCommand(string? value)
     {
@@ -171,7 +194,7 @@ internal static class AutoStart
                 case "off":
                     ChangeStartup(() =>
                     {
-                        EarlyStartup.Disable();
+                        EarlyStartup.TurnOff();
                         RemoveOwnEntries();
                     });
                     Log.Info("Start with Windows: off for this copy");
@@ -192,16 +215,19 @@ internal static class AutoStart
     public static string Describe()
     {
         if (EarlyStartup.IsEnabled)
-            return "On: the experimental early-startup loader starts Explorer and ClearStart at sign-in. Switch this off to return to normal Windows startup.";
+            return "On: ClearStart and Explorer start together when you sign in, so the Windows taskbar does not show first. " +
+                "Switch this off before you move or delete ClearStart's folder.";
         if (EarlyStartup.Target is { } early)
-            return $"Early startup is set for another copy, {early}. Disable early startup from that copy first.";
+            return $"Windows is set to start another copy, {early}. Switch this off in that copy first.";
+        // A copy that Windows starts after Explorer though it could be earlier is moved by its next live run.
+        string first = EarlyStartup.WhyNot() is { } whyNot ? $" The Windows taskbar can show for a moment first: {whyNot}." : "";
         var task = ReadTask();
         string? runTarget = RunEntryTarget();
         if (SamePath(runTarget, ThisProgram) && !SwitchedOffInWindows()
             && !(task is { Enabled: true } activeTask && SamePath(activeTask.Program, ThisProgram)))
         {
             return $"On: Windows starts {runTarget} from its Startup list."
-                + (task is { Enabled: true } ? $" A sign-in task also starts {task.Value.Program}." : "");
+                + (task is { Enabled: true } ? $" A sign-in task also starts {task.Value.Program}." : "") + first;
         }
         string? target = task?.Program ?? runTarget;
         if (target == null) return "Off: Windows does not start ClearStart.";
@@ -217,11 +243,10 @@ internal static class AutoStart
         {
             return "Windows has it switched off in its own list of startup apps. Switch it on here to turn it back on.";
         }
-        return task != null
-            ? $"On: Windows starts {target} as soon as you sign in. If that folder is moved or renamed, " +
-              "switch this off and on again."
-            : $"On: Windows starts {target} once you have signed in and the desktop is up. If that folder is moved " +
-              "or renamed, switch this off and on again.";
+        return (task != null
+            ? $"On: Windows starts {target} as soon as you sign in."
+            : $"On: Windows starts {target} once you have signed in and the desktop is up.")
+            + first + " If that folder is moved or renamed, switch this off and on again.";
     }
 
     // ------------------------------------------------------------------ the task
@@ -244,18 +269,11 @@ internal static class AutoStart
         finally { mutex.ReleaseMutex(); }
     }
 
-    // Called while ChangeStartup holds the per-user lock, including early-startup opt-in and uninstall.
+    // Called while ChangeStartup holds the per-user lock. Another copy's entries stay.
     internal static void RemoveOwnEntries()
     {
         if (SamePath(RunEntryTarget(), ThisProgram)) DeleteRunEntry();
         if (SamePath(ReadTask(throwOnError: true)?.Program, ThisProgram)) DeleteTask();
-    }
-
-    internal static void RequireOwnEntries()
-    {
-        foreach (string? target in new[] { ReadTask(throwOnError: true)?.Program, RunEntryTarget() })
-            if (target != null && !SamePath(target, ThisProgram))
-                throw new InvalidOperationException("Another ClearStart copy starts at sign-in; disable its startup entry first");
     }
 
     private readonly record struct TaskInfo(bool Enabled, string? Program);

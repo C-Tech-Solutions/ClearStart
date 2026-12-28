@@ -18,6 +18,8 @@ struct SharedState {
 static_assert(offsetof(SharedState, heartbeat) == 16);
 static_assert(sizeof(SharedState) == 40);
 constexpr DWORD StartupTimeout = 30000;
+// Beside a plain Explorer that has its desktop already, where starting takes longer and nobody waits for it.
+constexpr DWORD UnguardedStartupTimeout = 60000;
 constexpr DWORD HangTimeout = 15000;
 // How long a ClearStart that has been asked to stop gets before it is ended: a stuck or failed one, and one closing
 // normally. A normal Exit shows the Windows taskbar again on every monitor before it closes, which can take several

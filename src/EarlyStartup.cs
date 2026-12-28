@@ -3,12 +3,23 @@ using Microsoft.Win32;
 
 namespace ClearStart;
 
-/// <summary>Explicit opt-in to the experimental per-user shell loader. Never enabled by installation or migration.</summary>
+/// <summary>
+/// How Windows starts ClearStart at sign-in: a small loader takes Explorer's place as the user's shell, and starts
+/// Explorer and ClearStart together, so that the Windows taskbar is never shown. It is not a choice of its own. Start
+/// with Windows is the switch (<see cref="AutoStart"/>), and early startup is how that works wherever it can
+/// (<see cref="WhyNot"/>); the sign-in task is for where it cannot. See docs/early-startup.md.
+/// </summary>
 internal static class EarlyStartup
 {
     private const string ShellKey = @"Software\Microsoft\Windows NT\CurrentVersion\Winlogon";
     private const string PolicyKey = @"Software\Microsoft\Windows\CurrentVersion\Policies\System";
-    private static string Loader => Path.Combine(AppContext.BaseDirectory, "ClearStart.Loader.exe");
+    // The loader's count of sign-ins at which the bars never came up. Kept in step with native\StartCount.h.
+    private const string CountKey = @"Software\ClearStart";
+    private const string CountValue = "UnfinishedStarts";
+    private const string LoaderName = "ClearStart.Loader.exe";
+    private const string GuardName = "ClearStart.ExplorerGuard.dll";
+
+    private static string Loader => Path.Combine(AppContext.BaseDirectory, LoaderName);
     private static string Command => $"\"{Loader}\" --shell";
     private static string? ReadShell()
     {
@@ -17,71 +28,52 @@ internal static class EarlyStartup
     }
     public static bool IsEnabled => string.Equals(ReadShell(), Command, StringComparison.OrdinalIgnoreCase);
 
-    // This copy's shell command, written down while early startup is on for it. Turning early startup off takes the
-    // record away with the entry, and so does turning ordinary startup on. An entry that goes while the record stays
-    // was not turned off by the user: the loader removed it (see PutBackIfDropped).
+    // This copy's shell command, written down while early startup is on for it. Switching Start with Windows off takes
+    // the record away with the entry. An entry that goes while the record stays was not switched off by the user: a
+    // loader of 0.21.0 or earlier removed it, as those did after any failure, or another program did (see KeepOn).
     private static string RecordFile => Path.Combine(Log.DataDirectory, "early-startup-on.txt");
-    // True once the record has been brought in line with the registry, as this copy's shell started (see NoteAtStart).
-    private static volatile bool _noted;
 
+    /// <summary>The copy of ClearStart that is started early at sign-in, this one or another, or null.</summary>
     public static string? Target
     {
         get
         {
             string? shell = ReadShell();
-            const string suffix = "\\ClearStart.Loader.exe\" --shell";
+            const string suffix = "\\" + LoaderName + "\" --shell";
             if (shell == null || !shell.StartsWith('"') || !shell.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) return null;
             return Path.Combine(shell[1..^suffix.Length], "ClearStart.exe");
         }
     }
 
-    public static int RunCommand(string? value)
-    {
-        Log.Init();
-        try
-        {
-            AutoStart.ChangeStartup(() =>
-            {
-                switch (value?.ToLowerInvariant())
-                {
-                    case "on": Enable(); break;
-                    case "off": Disable(); break;
-                    default: throw new ArgumentException("--early-startup takes on or off");
-                }
-            });
-            return 0;
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Could not change early startup", ex);
-            return 1;
-        }
-    }
-
-    private static void Enable()
+    /// <summary>
+    /// Why this copy cannot be started early on this PC, as the end of a sentence, or null when it can. A shell that
+    /// somebody else set is left alone: it is not replaced, and no copy of it is kept to put back.
+    /// </summary>
+    public static string? WhyNot()
     {
         if (RuntimeInformation.OSArchitecture != Architecture.X64 || !Environment.Is64BitProcess)
-            throw new NotSupportedException("Early startup currently requires native x64 Windows");
-        foreach (string name in new[] { "ClearStart.Loader.exe", "ClearStart.ExplorerGuard.dll" })
+            return "starting before Explorer needs a PC with an x64 processor";
+        foreach (string name in new[] { LoaderName, GuardName })
             if (!File.Exists(Path.Combine(AppContext.BaseDirectory, name)))
-                throw new FileNotFoundException("Build and stage the optional startup components first", name);
+                return $"{name} is not in ClearStart's folder";
         foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
         {
             using var policy = hive.OpenSubKey(PolicyKey);
-            if (policy?.GetValue("Shell") != null)
-                throw new InvalidOperationException("A shell policy is already configured; early startup leaves it alone");
+            if (policy?.GetValue("Shell") != null) return "a policy on this PC sets the program Windows starts at sign-in";
         }
-        string? current = ReadShell();
-        // Only an absent per-user override is accepted. No backup/replacement of somebody else's shell.
-        if (current != null && !IsEnabled)
-            throw new InvalidOperationException("A per-user shell is already configured; early startup leaves it alone");
-        AutoStart.RequireOwnEntries();
+        if (ReadShell() is not null && !IsEnabled) return "another program is set to start in Explorer's place";
         using var machine = Registry.LocalMachine.OpenSubKey(ShellKey);
         if (!string.Equals(machine?.GetValue("Shell") as string, "explorer.exe", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("The machine uses a custom shell; early startup leaves it alone");
+            return "this PC is set to start another program in Explorer's place";
+        return null;
+    }
 
-        // Remove the old competing startup entry before the loader can become the sign-in path.
-        AutoStart.RemoveOwnEntries();
+    /// <summary>
+    /// Makes the loader the user's shell from the next sign-in on. The current desktop is not changed. Called under the
+    /// startup lock, by <see cref="AutoStart.StartThisCopy"/> once <see cref="WhyNot"/> has nothing against it.
+    /// </summary>
+    internal static void TurnOn()
+    {
         using var key = Registry.CurrentUser.CreateSubKey(ShellKey, writable: true);
         key.SetValue("Shell", Command, RegistryValueKind.String);
         try
@@ -90,81 +82,139 @@ internal static class EarlyStartup
         }
         catch (Exception ex)
         {
-            Log.Warn("Could not write down that early startup is on, so ClearStart does not turn it back on if Explorer " +
-                "starting again turns it off: " + ex.Message);
+            Log.Warn("Could not write down that early startup is on, so ClearStart does not put it back if something else " +
+                "takes it away: " + ex.Message);
         }
-        Log.Info("Early startup enabled for the next sign-in. The current desktop was not changed.");
         // A taskbar on the top or a side goes on the bottom before the loader starts Explorer (see TaskbarEdge).
         TaskbarEdge.RecordForEarlyStartup();
     }
 
-    public static void Disable()
+    /// <summary>Takes this copy's shell entry and its record away: Windows starts its own shell at the next sign-in.</summary>
+    public static void TurnOff()
     {
-        // The record goes first, and a failure stops here: with the entry gone and the record left, a running ClearStart
-        // would turn early startup back on the next time Explorer starts again.
-        Forget(RecordFile, Command);
-        using var key = Registry.CurrentUser.OpenSubKey(ShellKey, writable: true);
-        if (string.Equals(key?.GetValue("Shell") as string, Command, StringComparison.OrdinalIgnoreCase))
-            key!.DeleteValue("Shell", throwOnMissingValue: false);
-        Log.Info("Early startup disabled for this copy. Windows will start its normal shell next time.");
-    }
-
-    /// <summary>
-    /// Ordinary startup has been turned on for this copy, so early startup is no longer what the user asked of it: an
-    /// entry that went missing before is not put back over it. Only a warning if the record cannot be removed, since
-    /// ordinary startup is in place by then. Called under the startup lock.
-    /// </summary>
-    public static void ForgetRecord()
-    {
+        // The record goes first, so that a running ClearStart does not put the entry back meanwhile. The entry goes even
+        // if the record cannot: one whose loader is about to be deleted would leave the next sign-in without a desktop.
         try
         {
             Forget(RecordFile, Command);
         }
-        catch (Exception ex)
+        finally
         {
-            Log.Warn("Could not remove the record that early startup is on, so a running ClearStart may turn it back on " +
-                "when Explorer starts again: " + ex.Message);
+            RemoveEntry();
         }
     }
 
-    // ------------------------------------------------------------------ staying on
-
-    // Windows starts the user's shell command again when Explorer has been ended or has crashed, which is the loader's
-    // with early startup on. Seen with 0.8.0, after Explorer was restarted by hand: within a second the entry was gone,
-    // in a session where ClearStart had not been started by the loader and stayed up. The loader removes its entry when
-    // it takes a start for a failed one.
-    // Nothing then starts ClearStart at the next sign-in: turning early startup on took the ordinary startup entry
-    // away. A ClearStart that is up and running beside the new Explorer puts the entry back.
-    //
-    // The loader also removes its entry when the ClearStart it started is ended by force or crashes, hours into a
-    // session as much as at sign-in. Seen with 0.21.0: that copy was ended by force, the next sign-in started no
-    // ClearStart, and nothing had said so. A ClearStart that starts and finds the entry gone leaves early startup off,
-    // as the loader meant, and turns the ordinary Start with Windows on in its place.
-
-    internal enum Step { None, Remember, Forget, PutBack, FallBack }
+    private static void RemoveEntry()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(ShellKey, writable: true);
+        if (!string.Equals(key?.GetValue("Shell") as string, Command, StringComparison.OrdinalIgnoreCase)) return;
+        key!.DeleteValue("Shell", throwOnMissingValue: false);
+        Log.Info("Early startup is off for this copy: Windows starts its own shell at the next sign-in");
+    }
 
     /// <summary>
-    /// What the shell entry and the record call for. As this copy's shell starts, the registry is taken as it is and
-    /// the record follows it: an entry that went while ClearStart was not running stays off, which keeps the loader's
-    /// answer to a failed sign-in. With no shell entry left at all, ordinary startup takes its place
-    /// (<see cref="Step.FallBack"/>), so that ClearStart still starts at the next sign-in; not in the ClearStart the
-    /// loader started, which the loader itself is watching. Later, once Explorer has settled beside a running
-    /// ClearStart, an entry that has gone with the record still there is put back. Never over another shell, and never
-    /// by the ClearStart the loader started.
+    /// This live copy has started, or Explorer has settled after it started again: sees to it that Windows starts this
+    /// copy early, if it starts it at all (<see cref="StartupPlan.Next"/>). Asks Task Scheduler, so not for the window
+    /// thread.
     /// </summary>
-    /// <param name="shell">The user's shell command in the registry, or null when there is none.</param>
-    /// <param name="recorded">True if the record says early startup is on for this copy.</param>
-    /// <param name="command">This copy's shell command.</param>
-    /// <param name="starting">True as this copy's shell starts; false once Explorer has settled beside it.</param>
-    /// <param name="underLoader">True if the loader started this ClearStart.</param>
-    internal static Step Next(string? shell, bool recorded, string command, bool starting, bool underLoader)
+    public static void KeepOn()
     {
-        bool on = string.Equals(shell, command, StringComparison.OrdinalIgnoreCase);
-        if (!starting) return shell == null && recorded && !underLoader ? Step.PutBack : Step.None;
-        if (on == recorded) return Step.None;
-        if (on) return Step.Remember;
-        return shell == null && !underLoader ? Step.FallBack : Step.Forget;
+        try
+        {
+            AutoStart.ChangeStartup(() =>
+            {
+                string? whyNot = WhyNot();
+                bool recorded = Recorded(RecordFile, Command);
+                StartupPlan.Ordinary ordinary;
+                if (whyNot != null && IsEnabled)
+                {
+                    // First, and whatever Task Scheduler answers: an entry whose loader is gone would leave the next
+                    // sign-in without a desktop.
+                    RemoveEntry();
+                    recorded = true;
+                    try
+                    {
+                        ordinary = AutoStart.ReadOrdinary();
+                    }
+                    catch (Exception ex)
+                    {
+                        AutoStart.StartFromRunKey();
+                        Forget(RecordFile, Command);
+                        Log.Warn($"Windows starts ClearStart after Explorer, from the Run key, because {whyNot} and the sign-in " +
+                            "task could not be read: " + ex.Message);
+                        return;
+                    }
+                }
+                else
+                {
+                    ordinary = AutoStart.ReadOrdinary();
+                }
+                switch (StartupPlan.Next(ReadShell(), recorded, Command, ordinary, whyNot == null))
+                {
+                    case StartupPlan.Step.Remember:
+                        Remember(RecordFile, Command);
+                        break;
+                    case StartupPlan.Step.Forget:
+                        Forget(RecordFile, Command);
+                        break;
+                    case StartupPlan.Step.SetUp:
+                        Log.Info("Setting Windows to start this copy " + (whyNot == null ? "before Explorer" : "after Explorer, because " + whyNot));
+                        AutoStart.StartThisCopy();
+                        break;
+                    default:
+                        // Where early startup cannot be used, the sign-in task is still sooner than the Run key.
+                        if (whyNot != null) AutoStart.MoveToTask();
+                        break;
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Could not check how Windows starts ClearStart at sign-in; the next start tries again: " + ex.Message);
+        }
     }
+
+    /// <summary>
+    /// ClearStart is closing. Should its loader have gone from the folder meanwhile (a virus scanner took it, say),
+    /// Windows would have no shell to start at the next sign-in, and that shows as an empty screen. So the entry goes,
+    /// and Windows starts ClearStart from the Run key, which needs no other program to answer: at sign-out there is no
+    /// time to wait for one.
+    /// </summary>
+    public static void CheckLoaderIsThere()
+    {
+        if (File.Exists(Loader) || !IsEnabled) return;
+        AutoStart.ChangeStartup(() =>
+        {
+            if (File.Exists(Loader) || !IsEnabled) return;
+            TurnOff();
+            AutoStart.StartFromRunKey();
+            Log.Warn($"{LoaderName} is not in ClearStart's folder any more. Windows starts its own shell at the next sign-in, " +
+                "and ClearStart after it");
+        });
+    }
+
+    /// <summary>
+    /// Takes away the loader's count of sign-ins at which the bars never came up (native\StartCount.h): the bars are up,
+    /// or the user has just asked for ClearStart at sign-in. Not for a start that brought up no bars. The loader does this
+    /// itself for the ClearStart it started.
+    /// </summary>
+    internal static void ForgetUnfinishedStarts()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(CountKey, writable: true);
+            if (key?.GetValue(CountValue) is not { } count) return;
+            key.DeleteValue(CountValue, throwOnMissingValue: false);
+            Log.Warn($"At the last sign-ins ClearStart's taskbars did not come up ({count} counted). The count starts again, so the " +
+                "next sign-in starts ClearStart before Explorer");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Could not take away the count of failed sign-ins: " + ex.Message);
+        }
+    }
+
+    // ------------------------------------------------------------------ the record
 
     /// <summary>True if <paramref name="file"/> says early startup is on for the copy with this shell command.</summary>
     internal static bool Recorded(string file, string command) =>
@@ -181,97 +231,4 @@ internal static class EarlyStartup
     {
         if (Recorded(file, command)) File.Delete(file);
     }
-
-    /// <summary>
-    /// As this copy's shell starts in live mode: brings the record in line with the registry. Under the startup lock,
-    /// as every change to the record is, so not for the window thread. Nothing is put back until this has run.
-    /// </summary>
-    public static void NoteAtStart()
-    {
-        try
-        {
-            AutoStart.ChangeStartup(() =>
-            {
-                switch (Next(ReadShell(), Recorded(RecordFile, Command), Command, starting: true, EarlySession.Active))
-                {
-                    case Step.Remember:
-                        Remember(RecordFile, Command);
-                        break;
-                    case Step.Forget:
-                        Forget(RecordFile, Command);
-                        Log.Info(WentWhileAway);
-                        break;
-                    case Step.FallBack:
-                        // The record goes only once something starts ClearStart again. Should that fail, it stays
-                        // for the next start to try again, and nothing is put back in this session (not noted).
-                        if (!FallBack()) return;
-                        Forget(RecordFile, Command);
-                        break;
-                }
-                _noted = true;
-            });
-        }
-        catch (Exception ex)
-        {
-            Log.Warn("Could not check the record that early startup is on, so ClearStart does not turn it back on in " +
-                "this session if Explorer starting again turns it off: " + ex.Message);
-        }
-    }
-
-    private const string WentWhileAway = "Early startup was turned off while ClearStart was not running. It stays off " +
-        "until it is turned on again, in Setup or with --early-startup on";
-
-    /// <summary>
-    /// Early startup's entry went while ClearStart was not running, and turning early startup on had taken the ordinary
-    /// startup entry away: has Windows start this copy the ordinary way instead, and says so in the log. Under the
-    /// startup lock.
-    /// </summary>
-    /// <returns>False if Windows' startup entries could not be read or written (logged).</returns>
-    private static bool FallBack()
-    {
-        const string why = WentWhileAway + ". Its loader turns it off when the ClearStart it started is ended by force " +
-            "or fails. ";
-        try
-        {
-            Log.Warn(why + (AutoStart.TurnOnInPlaceOfEarlyStartup()
-                ? "Start with Windows was turned on in its place, so ClearStart still starts at the next sign-in"
-                : "Windows already has a startup entry for a ClearStart, and that was left as it is"));
-            return true;
-        }
-        catch (Exception ex)
-        {
-            Log.Warn(why + "Start with Windows could not be turned on in its place, so ClearStart may not start at " +
-                "the next sign-in. The next time ClearStart starts, it tries again: " + ex.Message);
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// Explorer has settled beside this running ClearStart: turns early startup back on if its entry went missing
-    /// meanwhile, the same way and with the same checks as turning it on. Asks Task Scheduler, so not for the window
-    /// thread.
-    /// </summary>
-    public static void PutBackIfDropped()
-    {
-        if (!_noted) return;
-        try
-        {
-            if (!Dropped()) return;
-            AutoStart.ChangeStartup(() =>
-            {
-                // Looked at again under the lock: early startup may have been turned off, or on, meanwhile.
-                if (!Dropped()) return;
-                Log.Info("Early startup was turned off while ClearStart was running, as Windows starting Explorer again " +
-                    "does. Turning it back on");
-                Enable();
-            });
-        }
-        catch (Exception ex)
-        {
-            Log.Warn("Could not check that early startup is still on, or turn it back on: " + ex.Message);
-        }
-    }
-
-    private static bool Dropped() =>
-        Next(ReadShell(), Recorded(RecordFile, Command), Command, starting: false, EarlySession.Active) == Step.PutBack;
 }

@@ -61,7 +61,7 @@ from.
 | `ClearStart.exe` | Live mode: hides the Windows taskbar, shows the tray icons, opens its start menu on the Windows key. |
 | `ClearStart.exe --exit` | Closes the running copy, which puts the Windows taskbar back. |
 | `ClearStart.exe --restore` | Same, and also forces the Windows taskbar back if a copy was ended without cleaning up, with the auto-hide setting it had before ClearStart. |
-| `ClearStart.exe --start-with-windows on` or `off` | Switches Start with Windows for this copy and exits, showing nothing. Setup uses it. `off` leaves another copy's start alone. |
+| `ClearStart.exe --start-with-windows on` or `off` | Switches Start with Windows for this copy and exits, showing nothing. Setup uses it. `off` leaves another copy's start alone. `--early-startup on` or `off`, from when starting early was a choice of its own, does the same. |
 | `ClearStart.exe --win-key-helper install` or `remove` | Puts the [Windows-key helper](start-menu.md#the-windows-key-over-apps-running-as-administrator) in `C:\Program Files\ClearStart`, or takes it away, and exits, showing nothing. Setup uses it. Without administrator rights it starts itself again with them, which Windows asks about. It ends with 0 when done, 1 when it failed, 3 when that question was answered with No. |
 | `ClearStart.exe --selftest <folder>` | Draws the UI into PNG files in that folder without showing anything, and writes what it checked to `selftest.json`. Saves no settings. |
 | `ClearStart.exe --screenshots <folder>` | Draws the pictures the docs use, with stand-in content. Saves no settings. |
@@ -75,7 +75,8 @@ terminal does not wait for it; use `Start-Process -Wait` when a script needs the
 From sign-in to ClearStart's bars on screen, with the log line each step writes. Each of those
 lines says how long it was since ClearStart started and since you signed in.
 
-1. **Task Scheduler starts it** as you sign in, when Start with Windows is on
+1. **Its loader starts it**, together with Explorer, as you sign in, when Start with Windows is on
+   ([Early startup](early-startup.md)); where that cannot be, Task Scheduler does
    ([`src/AutoStart.cs`](../src/AutoStart.cs)). The first line: `ClearStart <version> starting (Live)`.
 2. **`Program.Main` hides the Windows taskbar** before the settings, WPF or the shell library are
    loaded. `TaskbarGuard` hides every Windows taskbar that is showing, on a thread of its own, and
@@ -191,13 +192,19 @@ runs off the UI thread after the bars render; the network glyph updates when the
 
 ### Startup modes
 
-The ordinary sign-in task is out of process. Explorer may draw its taskbar before the hide callback.
-The optional [early-startup candidate](early-startup.md) uses a native loader and an Explorer-loaded
-guard instead. Build it with `native/build.ps1`; the usual `dotnet build` and installer build remain
-unchanged. The native build pins Microsoft Detours 4.0.1 to a commit and archive SHA-256, builds with
+Start with Windows uses a native [early-startup](early-startup.md) loader and an Explorer-loaded guard.
+The sign-in task is for where those cannot be used: it is out of process, and Explorer may draw its
+taskbar before the hide callback. A `dotnet build` has no loader, so such a copy starts by the task.
+Build the native parts with `native/build.ps1`. The native build pins Microsoft Detours 4.0.1 to a commit and archive SHA-256, builds with
 warnings as errors, and stages its license with the binaries. No build command registers or runs
-the loader. Only `ClearStart.exe --early-startup on` changes the next sign-in, and that command must
-not be run on an active user's PC without approval.
+the loader. `ClearStart.exe --start-with-windows on` changes the next sign-in, and so does a live run of a
+copy that has the loader beside it and that Windows starts already. Neither must be run on an active
+user's PC without approval.
+
+How the startup entries, ClearStart's record and what the PC allows add up is in
+[`src/StartupPlan.cs`](../src/StartupPlan.cs), which reads and writes nothing; `tests/StartupChecks` goes
+through its cases. The loader's count of failed sign-ins is in `native/StartCount.h`, and
+`ClearStart.StartCountCheck` checks it on a registry key of its own.
 
 The same build makes `ClearStart.WinKey.exe` (`native/WinKey.cpp`), the helper that watches the
 Windows key [over apps running as administrator](start-menu.md#the-windows-key-over-apps-running-as-administrator).
@@ -277,10 +284,11 @@ the version Windows lists under Installed apps.
 ### Signing it
 
 ```powershell
-installer\build-installer.ps1 -Sign -MetadataPath C:\path\to\azure-artifact-signing.json
+installer\build-installer.ps1 -Sign -NativeDir artifacts\early-startup -MetadataPath C:\path\to\azure-artifact-signing.json
 ```
 
-Or set `CLEARSTART_SIGNING_METADATA` to the metadata file's path and pass `-Sign` on its own.
+`-Sign` needs `-NativeDir`: build the native files first. Instead of `-MetadataPath` you can set
+`CLEARSTART_SIGNING_METADATA` to the metadata file's path.
 Signing goes through Azure Artifact Signing and SignTool, with a timestamp, so a signature stays
 valid after the short-lived certificate behind it has expired. Two things are signed:
 
@@ -308,8 +316,7 @@ The script finds its tools by itself, or you can point it at them:
 | --- | --- |
 | **Where** | `%LOCALAPPDATA%\Programs\ClearStart`, for the one user, with no administrator rights. A shortcut goes in the Start menu. |
 | **The Windows-key helper** | An optional task, ticked by default, in an installer built with `-NativeDir` and `-Sign`. An unsigned Setup does not offer it: the command below refuses a ClearStart that is not signed by the publisher, so there the box could only fail. When it is ticked, Setup starts `ClearStart.exe --win-key-helper install` as administrator, which Windows asks the user about, only from its own pages: an update leaves the helper in Program Files as it was. The command (see [`src/WinKeyHelperSetup.cs`](../src/WinKeyHelperSetup.cs)) copies `ClearStart.WinKey.exe` into `C:\Program Files\ClearStart`, checks the copy's signature there against the running ClearStart's, and only then gives it its name. If it fails, Setup says so and goes on. |
-| **Start with Windows** | An optional task, ticked by default. Setup runs `ClearStart.exe --start-with-windows on`, which does what the app's own switch does (see [`src/AutoStart.cs`](../src/AutoStart.cs)): a task in Task Scheduler that starts ClearStart at sign-in, or the Run key if Task Scheduler refuses the task. An update leaves it as it was; a live run moves an older version's Run key entry to the task. |
-| **Early startup** | An optional task, ticked by default, in an installer built with `-NativeDir`. Setup runs `ClearStart.exe --early-startup on` when it is ticked and `--early-startup off` when it is not, only from its own pages: an update leaves it as it was. See [Early startup](early-startup.md). |
+| **Start with Windows** | An optional task, ticked by default. Setup runs `ClearStart.exe --start-with-windows on`, which does what the app's own switch does (see [`src/AutoStart.cs`](../src/AutoStart.cs)): the [early-startup](early-startup.md) loader, or where that cannot be used a task in Task Scheduler, or the Run key if Task Scheduler refuses the task. Unticked on Setup's own pages, it runs `--start-with-windows off`. An update leaves it as it was; the next live run moves an older version's task or Run key entry to the loader. |
 | **Its tasks each time** | Setup does not bring back the tasks of the last install (`UsePreviousTasks=no`): its own pages start with all of them ticked every time. Brought back, Start with Windows would come up unticked after any update, because the updater runs Setup with that task off. |
 | **Upgrading** | If the installed copy is running, Setup runs it with `--exit` first. |
 | **Updating** | ClearStart's updater runs Setup with `/VERYSILENT`, `/MERGETASKS="!startup"`, so that Start with Windows stays as it was, and `/RESTART=live` or `/RESTART=preview`. At the end Setup starts the installed copy again in that mode, unless a copy is already running. Without `/RESTART` it starts nothing. |
@@ -336,7 +343,7 @@ they look for:
    installer\build-installer.ps1 -Sign -MetadataPath C:\path\to\azure-artifact-signing.json -NativeDir artifacts\early-startup
    ```
 
-   Without `-NativeDir` the installer has no early startup.
+   `-Sign` does not run without `-NativeDir`: the installer would have no early startup.
 
 3. Check what would be published, then publish it. This needs `gh`, signed in with an account that
    may create releases:
@@ -413,7 +420,7 @@ one whose files are named differently.
 | `SettingsWindow.cs`, `SettingsView.cs` | The settings window and its pages |
 | `ColorWheel.cs` | The color wheel |
 | `Weather.cs`, `WeatherFlyout.cs`, `WeatherIcons.cs` | Fetching the forecast, the panel, and the weather pictures |
-| `AutoStart.cs` | Start with Windows |
+| `AutoStart.cs`, `EarlyStartup.cs`, `StartupPlan.cs` | Start with Windows: the switch, the loader's entry, and what a running copy does about what it finds |
 | `WinKeyHelperSetup.cs` | Puts the Windows-key helper in Program Files, and takes it away |
 | `Updates.cs` | Checking for, downloading, checking and installing a newer version |
 | `TaskbarView.Updates.cs`, `SettingsView.Updates.cs` | The update button on the bar, and the Updates lines in the settings |

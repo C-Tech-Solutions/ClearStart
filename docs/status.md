@@ -58,21 +58,19 @@ what has not, and what is missing.
   games run that way. Windows does not let ClearStart see the key there. A helper for it
   [has worked on one PC](#what-has-not-been-run). Setup has a box that installs it, but that box
   has not been run on a real PC yet.
-- **Explorer starting again can turn early startup off.** On one PC on November 21, 2026,
-  with 0.8.0, Explorer was restarted by hand in the middle of a session, and early startup was
-  found turned off afterwards, with nothing left to start ClearStart at the next sign-in.
-  Nothing on screen said so. From 0.9.0 a running ClearStart
-  [puts it back](early-startup.md#recovery) and says so in the log, but that has not been run
-  on a real desktop, and it does not cover a ClearStart that the loader itself started. If
-  early startup is off after Explorer has restarted, run `ClearStart.exe --early-startup on`
-  again, or run Setup again.
-- **Ending the ClearStart that early startup started turns early startup off.** The loader
-  takes that copy being ended by force, or crashing, for a failure and removes its entry. On one
-  PC on December 12, 2026, with 0.21.0, that left nothing to start ClearStart at the next
-  sign-in, and nothing on screen said so. After 0.21.0, the next ClearStart to start
-  [turns Start with Windows on in its place](early-startup.md#recovery) and says so in the
-  log; that has been checked on made-up values only. Early startup itself stays off until it is
-  turned on again: run `ClearStart.exe --early-startup on`, or run Setup again.
+- **One failure turns early startup off for good.** The loader takes a crash of the ClearStart it
+  started, or that copy being ended by force or not answering, for a failure and removes its entry;
+  so can Explorer starting again. Nothing on screen says so. It happened on one PC on November 21,
+  with 0.8.0, and on December 12 and 23, 2026, with 0.21.0 and a build after it, the last time
+  within seconds of a graphics driver reset. From then on the Windows taskbar showed for about 15
+  seconds at each sign-in. After 0.21.0 the loader leaves its entry in place, and the
+  [next sign-in is early again](early-startup.md#recovery); that has been checked on made-up values
+  only.
+- **A sign-in can end on an empty screen when the loader is gone.** Windows starts
+  `ClearStart.Loader.exe` in Explorer's place, and has nothing else to start if that file was deleted
+  with its folder or taken by a virus scanner. After 0.21.0 a running ClearStart that finds it gone
+  sets Windows back to its own shell. [If no desktop appears](early-startup.md#if-no-desktop-appears)
+  says how to get one.
 - **The Windows taskbar can be where ClearStart did not look for it.** On one PC on December 13,
   2026, at the first sign-in after a Windows update (26300.10251), ClearStart 0.21.0 was started
   by hand and did not find Explorer's main taskbar, which Windows kept in another window band
@@ -86,14 +84,14 @@ what has not, and what is missing.
 **Parts of live mode.** `ClearStart.exe --restore` after live mode has not been run. It has run
 only while a preview was up, when uninstalling, and there was nothing to put back.
 
-**Experimental early startup.** It was first tested on one PC on November 12, 2026. The loader and
-Explorer guard ran at sign-in; the early candidates logged the bars on screen 8.7 to 9.7 seconds
-after sign-in. A candidate built from the 0.3.0 code logged them 10.9 seconds after sign-in on a
-cold boot, with Win+arrow and the Windows key working; most of the extra time is the wait for
-Explorer above. The optional icon animation has not been tested at sign-in. First-frame
-suppression across Windows builds, missing-file recovery, crash/hang recovery, sleep/resume, and
-removal remain unverified. Setup turns it on unless its box is unticked; an update never does.
-See [the isolated test plan](early-startup.md#validation-before-enabling-on-a-real-pc).
+**Early startup.** It was first tested on one PC on November 12, 2026, and has started ClearStart at
+most sign-ins there since. Early candidates logged the bars on screen 8.7 to 9.7 seconds after
+sign-in; builds after 0.21.0 log 5 to 7 seconds. After 0.21.0 it is no longer an option: every copy
+that Windows starts is started this way where that can be. Moving a copy from the sign-in task to it,
+the next early sign-in after a failure, the rest after two failed sign-ins, Safe Mode, and an Explorer
+restart with the changed loader have not been run on a real desktop. First-frame suppression across
+Windows builds, missing-file recovery, sleep/resume, and removal remain unverified too. See
+[the test plan](early-startup.md#validation-on-a-real-pc).
 
 **Updating.** One installed copy updated itself from 0.3.0 to 0.4.0 on November 14, 2026: it
 offered the release, downloaded it, checked its checksum and signature, ran Setup, and started
@@ -383,11 +381,11 @@ as each one says:
 - **A slow Exit under early startup** gets 30 seconds to close before the loader stops it. The
   loader in 0.4.0 allowed five, which showing the Windows taskbar again on four monitors could
   take, and then turned early startup off.
-- **Early startup staying on when Explorer starts again:** a running ClearStart that finds its
-  early-startup entry gone once Explorer has settled turns early startup back on and says so in
-  the log. The self-test checks when it does that, on made-up values, and its record of early
-  startup being on, on a file of its own. No Explorer restart has been run with it, and a
-  ClearStart the loader started is left out (see [Recovery](early-startup.md#recovery)).
+- **Early startup staying on:** a running ClearStart that finds its early-startup entry gone, or this
+  copy still set to start by the sign-in task, sets it to start early and says so in the log.
+  `tests/StartupChecks` goes through when it does that, on made-up values, and the self-test checks
+  its record of early startup being on, on a file of its own (see
+  [Recovery](early-startup.md#recovery)).
 - **Resizing a bar** changes only that bar while the mouse is down, and docks it once when it is
   let go. 0.2.0's resizing was choppy.
 - **Moving a bar** keeps it open, instead of closing it and opening a new one. In 0.2.0 the
