@@ -284,10 +284,11 @@ the version Windows lists under Installed apps.
 ### Signing it
 
 ```powershell
-installer\build-installer.ps1 -Sign -MetadataPath C:\path\to\azure-artifact-signing.json
+installer\build-installer.ps1 -Sign -NativeDir artifacts\early-startup -MetadataPath C:\path\to\azure-artifact-signing.json
 ```
 
-Or set `CLEARSTART_SIGNING_METADATA` to the metadata file's path and pass `-Sign` on its own.
+`-Sign` needs `-NativeDir`: build the native files first. Instead of `-MetadataPath` you can set
+`CLEARSTART_SIGNING_METADATA` to the metadata file's path.
 Signing goes through Azure Artifact Signing and SignTool, with a timestamp, so a signature stays
 valid after the short-lived certificate behind it has expired. Two things are signed:
 

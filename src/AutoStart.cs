@@ -219,13 +219,15 @@ internal static class AutoStart
                 "Switch this off before you move or delete ClearStart's folder.";
         if (EarlyStartup.Target is { } early)
             return $"Windows is set to start another copy, {early}. Switch this off in that copy first.";
+        // A copy that Windows starts after Explorer though it could be earlier is moved by its next live run.
+        string first = EarlyStartup.WhyNot() is { } whyNot ? $" The Windows taskbar can show for a moment first: {whyNot}." : "";
         var task = ReadTask();
         string? runTarget = RunEntryTarget();
         if (SamePath(runTarget, ThisProgram) && !SwitchedOffInWindows()
             && !(task is { Enabled: true } activeTask && SamePath(activeTask.Program, ThisProgram)))
         {
             return $"On: Windows starts {runTarget} from its Startup list."
-                + (task is { Enabled: true } ? $" A sign-in task also starts {task.Value.Program}." : "");
+                + (task is { Enabled: true } ? $" A sign-in task also starts {task.Value.Program}." : "") + first;
         }
         string? target = task?.Program ?? runTarget;
         if (target == null) return "Off: Windows does not start ClearStart.";
@@ -241,8 +243,6 @@ internal static class AutoStart
         {
             return "Windows has it switched off in its own list of startup apps. Switch it on here to turn it back on.";
         }
-        // A copy that Windows starts after Explorer though it could be earlier is moved by its next live run.
-        string first = EarlyStartup.WhyNot() is { } whyNot ? $" The Windows taskbar can show for a moment first: {whyNot}." : "";
         return (task != null
             ? $"On: Windows starts {target} as soon as you sign in."
             : $"On: Windows starts {target} once you have signed in and the desktop is up.")
