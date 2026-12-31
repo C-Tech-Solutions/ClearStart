@@ -424,6 +424,9 @@ internal sealed class PinBoard : Border
 
     private bool Hidden(IStartTile tile) => !PinStore.Shows(tile, _host.StartPinsShownOn(_device));
 
+    /// <summary>The pins the board's monitor shows, as <see cref="PinStore.Shows"/> takes them: null for all of them.</summary>
+    private HashSet<string>? ShownHere() => _each ? _host.StartPinsShownOn(_device) : null;
+
     // ------------------------------------------------------------------ the tray
 
     private void LoadTray(bool each, HashSet<string>? here, List<IStartTile> tiles)
@@ -574,7 +577,7 @@ internal sealed class PinBoard : Border
             LoadFooter(_each);
             return;
         }
-        Apply(() => _host.Pins.Resize(tile, size));
+        Apply(() => _host.Pins.Resize(tile, size, ShownHere()));
     }
 
     private void Remove(IStartTile tile)
@@ -605,7 +608,7 @@ internal sealed class PinBoard : Border
 
     private void SizeOf(IStartTile tile, TileSize size)
     {
-        if (tile.Size != size) Apply(() => _host.Pins.Resize(tile, size));
+        if (tile.Size != size) Apply(() => _host.Pins.Resize(tile, size, ShownHere()));
     }
 
     // ------------------------------------------------------------------ changes, and the tiles sliding to their places
@@ -625,7 +628,7 @@ internal sealed class PinBoard : Border
         _change(() =>
         {
             // Pins from before tiles had spots get them as this board shows them first, so the change lands where it shows.
-            if (place) _host.Pins.PlaceAsShown(_each ? _host.StartPinsShownOn(_device) : null);
+            if (place) _host.Pins.PlaceAsShown(ShownHere());
             action();
         });
         if (!Motion.On) return;
@@ -765,7 +768,8 @@ internal sealed class PinBoard : Border
             Apply(() =>
             {
                 if (fromTray) _host.ShowStartTileOn(_device, tile, true);
-                _host.Pins.PlaceAt(tile, whole);
+                // A tile hidden on this monitor is not in the way, though its place looks empty on the board.
+                _host.Pins.PlaceAt(tile, whole, ShownHere());
             }, tile, ghost);
             return;
         }

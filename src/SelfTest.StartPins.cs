@@ -241,6 +241,62 @@ internal static partial class SelfTest
             Expect("the app that named the folder unpinned, on the other monitor", "[4]");
             ExpectChosen("the app that named the folder unpinned", there, "4");
 
+            // A tile hidden here keeps its place on the grid every monitor shares, and here that place looks empty: 1,
+            // between 0 and 2 and over 4. What is done here goes as if 1 were not there, and 1 moves out of the way.
+            string Spots() => string.Join(" ", paths.Take(5).Select(path => pins.FindStart(path)?.Spot is { } spot ? $"{spot.X},{spot.Y}" : "-"));
+            void LayWithOneHidden()
+            {
+                settings.PinsPerMonitor = true;
+                settings.Pinned = paths.Take(5).ToList();
+                settings.PinFolders = null;
+                settings.TileSizes = null;
+                settings.TilePlaces = new Dictionary<string, TilePlace?>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [paths[0]] = new() { Column = 0, Row = 0 },
+                    [paths[1]] = new() { Column = 1, Row = 0 },
+                    [paths[2]] = new() { Column = 2, Row = 0 },
+                    [paths[3]] = new() { Column = 0, Row = 1 },
+                    [paths[4]] = new() { Column = 1, Row = 1 },
+                };
+                pins.ReloadStart();
+                taskbar.EnsureMonitor(here).StartPins = new List<string> { paths[0], paths[2], paths[3], paths[4] };
+                taskbar.EnsureMonitor(there).StartPins = null;
+                menu.ShowOn(here);
+            }
+            void ExpectSpots(string what, string spots)
+            {
+                string now = Spots();
+                steps.Add($"{what}: 0 to 4 at {now}");
+                if (now != spots) errors.Add($"Start pins per monitor ({what}): the tiles 0 to 4 are at {now}, not {spots}");
+            }
+            LayWithOneHidden();
+            ExpectSpots("1 hidden between 0 and 2", "0,0 2,0 4,0 0,2 2,2");
+            // Dropped on the place: it goes there, 1 takes the place it left, and no tile shown moves.
+            menu.DropAt(Pin(4), new TileSpot(2, 0));
+            ExpectSpots("4 dropped on the place 1, hidden, is in", "0,0 2,2 4,0 0,2 2,0");
+            // Dropped on the tile before it: that tile is bumped into the place, as into an empty one, and 2 stays.
+            LayWithOneHidden();
+            menu.DropAt(Pin(3), new TileSpot(0, 0));
+            ExpectSpots("3 dropped on 0, next to the place 1, hidden, is in", "2,0 0,2 4,0 0,0 2,2");
+            // An app from the list dropped on it: no place is left for 1 to take, so it goes to the first free one after.
+            LayWithOneHidden();
+            menu.DropAt(paths[5], new TileSpot(2, 0));
+            ExpectSpots("5 dragged in from the list to the place 1, hidden, is in", "0,0 4,2 4,0 0,2 2,2");
+            if (pins.FindStart(paths[5])?.Spot != new TileSpot(2, 0))
+            {
+                errors.Add($"Start pins per monitor: 5, dragged in to the place 1, hidden, is in, is at {pins.FindStart(paths[5])?.Spot}, not 2,0");
+            }
+            pins.UnpinFromStart(paths[5]);
+            // The tile before it made wide: it grows over the place, and the tiles under it stay.
+            LayWithOneHidden();
+            menu.Resize(Pin(0), TileSize.Wide);
+            ExpectSpots("0 made wide over the place 1, hidden, is in", "0,0 4,2 4,0 0,2 2,2");
+            // On a monitor that shows 1, it is in the way as any tile is: 4 dropped on it bumps it along.
+            LayWithOneHidden();
+            menu.ShowOn(there);
+            menu.DropAt(Pin(4), new TileSpot(2, 0));
+            ExpectSpots("4 dropped on 1 on a monitor that shows it", "0,0 4,0 0,2 2,2 2,0");
+
             settings.PinsPerMonitor = true;
             menu.ShowOn(here);
             return new { steps, menu = MenuLines(menu.PinsAreaMenu(), "") };

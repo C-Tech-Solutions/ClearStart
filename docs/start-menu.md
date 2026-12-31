@@ -244,6 +244,12 @@ size hides or shows it on that monitor, and **Show all** puts every tile back th
 tiles sit and how big they are is the same on every monitor: a monitor leaves out the tiles hidden
 on it, and the rest close up.
 
+A tile hidden on a monitor keeps its place, so with other tiles in its row and its column it
+leaves an empty place there. That place can be used like any empty one, in the menu and on the
+board: drop a tile on it and the tile stays there, and the hidden tile moves to the place the
+dropped tile left, or to the next free one. On the monitors that show the hidden tile, it has
+moved there.
+
 <p align="center">
   <img src="images/settings-pinned-apps.png" width="600" alt="The board of pinned tiles in the settings window, with a button for each monitor above it and two tiles hidden on the first monitor in the tray under it">
 </p>

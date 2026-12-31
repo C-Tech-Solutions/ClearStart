@@ -80,6 +80,12 @@ what has not, and what is missing.
   that time left the main Windows taskbar hidden, until Explorer was restarted. After 0.21.0
   ClearStart finds a taskbar there. That has not been run against such a taskbar: after
   Explorer restarted, the taskbar was in the usual band again.
+- **An empty place in the start menu that no tile can be dropped on.** With the pinned apps chosen
+  for each monitor, a tile hidden on a monitor keeps its place, and with other tiles in its row and
+  its column that place shows empty there. In 0.21.0 a tile dropped on it pushes the hidden tile,
+  and the tiles after it, along, so the empty place only moves over. After 0.21.0 the dropped tile
+  stays there and the hidden tile moves out of its way. The self-test checks that on a made-up
+  monitor, in the menu and on the board in Settings; it has not been tried by hand.
 
 ## What has not been run
 

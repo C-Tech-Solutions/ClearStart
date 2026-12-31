@@ -351,7 +351,8 @@ internal static partial class SelfTest
 
                 // The first three columns hidden here, closing up: the board shows more places across than the grid every
                 // monitor shares has past its last column, and none of them is marked; a tile goes to the place marked
-                // (the one there moving along, here into a column hidden here, which opens again).
+                // (the one there moving back, here into a column hidden here, which opens again: the tile hidden in that
+                // place is not in its way, and takes the place the dragged one left).
                 settings.Pinned = paths.ToList();
                 settings.TilePlaces = null;
                 pins.ReloadStart();
@@ -366,7 +367,11 @@ internal static partial class SelfTest
                 await DragAsync(Pin(4), board.SpotPoint(new TileSpot(2, 0), Pin(4).Size), whileHeld: () => mark = board.MarkedSpot);
                 if (mark?.X != 0) errors.Add($"Pin board: held right of the last column there is, it is marked at {mark}");
                 if (Pin(4).Spot != new TileSpot(6, 0)) errors.Add($"Pin board: 4, marked on the top of the last column, is kept at {Pin(4).Spot}");
-                Expect("4 held right of the last column", "4 3", asKept: false);
+                if (Pin(3).Spot != new TileSpot(4, 0) || Pin(2).Spot != new TileSpot(6, 2))
+                {
+                    errors.Add($"Pin board: 4 dropped on 3 left 3 at {Pin(3).Spot} and 2, hidden, at {Pin(2).Spot}, not 4,0 and 6,2");
+                }
+                Expect("4 held right of the last column", "3 4", asKept: false);
 
                 // A large tile, two rows high, dropped under the others: its top goes in the row under them, and none of
                 // them moves. The menu has room for a row only here, so the board is no taller than the tiles and the
@@ -389,6 +394,33 @@ internal static partial class SelfTest
                 if (board.SpotShown(Pin(1)) != mark) errors.Add($"Pin board: 1 was marked at {mark} but is shown at {board.SpotShown(Pin(1))}");
                 Expect("1, large, dragged under the others", Shown());
                 pins.Rows = 5;
+
+                // A tile hidden here in a row with tiles shown: 1, between 0 and 2 and over 3. Its place looks empty on
+                // the board, and a tile dropped there goes there: 1 takes the place it left and no tile shown moves,
+                // whatever the menu last showed.
+                settings.Pinned = paths.Take(4).ToList();
+                settings.TileSizes = null;
+                settings.TilePlaces = new Dictionary<string, TilePlace?>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [paths[0]] = new() { Column = 0, Row = 0 },
+                    [paths[1]] = new() { Column = 1, Row = 0 },
+                    [paths[2]] = new() { Column = 2, Row = 0 },
+                    [paths[3]] = new() { Column = 1, Row = 1 },
+                };
+                pins.ReloadStart();
+                foreach (var tile in start) tile.ShownInMenu = true;
+                host.ShowAllStartTilesOn(main);
+                host.ShowStartTileOn(main, Pin(1), false);
+                page.LoadValues();
+                await Task.Delay(300);
+                Expect("1 hidden between 0 and 2, over 3", "0 2 3", asKept: false);
+                await DragAsync(Pin(3), board.SpotPoint(new TileSpot(2, 0), TileSize.Medium));
+                if (Pin(0).Spot != new TileSpot(0, 0) || Pin(1).Spot != new TileSpot(2, 2) || Pin(2).Spot != new TileSpot(4, 0)
+                    || Pin(3).Spot != new TileSpot(2, 0))
+                {
+                    errors.Add($"Pin board: 3 dragged to the place 1, hidden, is in left 0 to 3 at {Pin(0).Spot}, {Pin(1).Spot}, {Pin(2).Spot}, {Pin(3).Spot}");
+                }
+                Expect("3 dragged to the place 1, hidden, is in", "0 3 2", asKept: false);
 
                 // A wide tile hidden between two shown ones, its columns closed up: dragged back out of the tray between
                 // them, it goes there again, and neither of them moves.
