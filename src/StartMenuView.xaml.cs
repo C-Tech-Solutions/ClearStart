@@ -1060,7 +1060,7 @@ public partial class StartMenuView : UserControl
             new("Move to front", ShownFirst(pin, folder) ? null : () => Rearrange(() =>
             {
                 if (folder != null) pins.MoveStart(pin, folder, 0);
-                else pins.MoveToFront(pin);
+                else pins.MoveToFront(pin, _host.StartPinsShownOn(_device));
             })),
             new("Move to folder", null, Children: folders),
         };
@@ -1084,7 +1084,7 @@ public partial class StartMenuView : UserControl
             new("Rename", () => RenameFolder(folder)),
             new(null, null),
             SizeMenu(folder),
-            new("Move to front", ShownFirst(folder, null) ? null : () => Rearrange(() => pins.MoveToFront(folder))),
+            new("Move to front", ShownFirst(folder, null) ? null : () => Rearrange(() => pins.MoveToFront(folder, _host.StartPinsShownOn(_device)))),
             new("Sort its apps A to Z", folder.Items.Count > 1 ? () => pins.SortStart(folder) : null),
             new(null, null),
             new("Ungroup apps", () => Rearrange(() => pins.Ungroup(folder))),
@@ -1107,7 +1107,7 @@ public partial class StartMenuView : UserControl
     internal void Resize(IStartTile tile, TileSize size)
     {
         if (tile.Size == size) return;
-        Rearrange(() => _host.Pins.Resize(tile, size));
+        Rearrange(() => _host.Pins.Resize(tile, size, _host.StartPinsShownOn(_device)));
         if (TileOf(tile) is { } own) ScaleBoth(Parts(own).Scale, 0.85, 1, 260, Motion.Pop);
     }
 
@@ -1559,6 +1559,8 @@ public partial class StartMenuView : UserControl
     {
         if (!drop.Moves) return;
         var pins = _host.Pins;
+        // A tile hidden on this monitor is not in the way of one put here, though its place on the grid looks empty here.
+        var shown = _host.StartPinsShownOn(_device);
         if (dragged is string path)
         {
             PinnedItem? pinned;
@@ -1572,7 +1574,7 @@ public partial class StartMenuView : UserControl
                     if (pinned != null) pins.Group(pinned, onto);
                     break;
                 default:
-                    pinned = drop.Spot is { } spot ? pins.PinToStart(path, spot) : pins.PinToStart(path, folder, drop.Index);
+                    pinned = drop.Spot is { } spot ? pins.PinToStart(path, spot, shown) : pins.PinToStart(path, folder, drop.Index);
                     break;
             }
             // Pinned here, so it shows here, whichever tiles were chosen for this monitor.
@@ -1590,7 +1592,7 @@ public partial class StartMenuView : UserControl
                 pins.Group(pin, onto);
                 break;
             default:
-                if (drop.Spot is { } spot) pins.PlaceAt(tile, spot);
+                if (drop.Spot is { } spot) pins.PlaceAt(tile, spot, shown);
                 else if (folder != null) pins.MoveStart(tile, folder, drop.Index);
                 break;
         }

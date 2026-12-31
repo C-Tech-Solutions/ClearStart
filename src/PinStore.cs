@@ -372,8 +372,9 @@ internal sealed class PinStore
     /// <summary>
     /// Pins an app to Start at a spot among the tiles, the tiles in its way bumped along (see <see cref="Put"/>). Returns
     /// the pin, or null if it could not be loaded. An app pinned already stays where it is.
+    /// <paramref name="shownHere"/>: the pins shown on the monitor it is pinned on, as <see cref="Shows"/> takes them.
     /// </summary>
-    public PinnedItem? PinToStart(string path, TileSpot at)
+    public PinnedItem? PinToStart(string path, TileSpot at, HashSet<string>? shownHere = null)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
         if (FindStart(path) is { } pinned) return pinned;
@@ -381,7 +382,7 @@ internal sealed class PinStore
         if (pin == null) return null;
         EnsurePlaced();
         _start.Add(pin);
-        Put(pin, at);
+        Put(pin, at, shownHere);
         return pin;
     }
 
@@ -437,8 +438,9 @@ internal sealed class PinStore
     /// <summary>
     /// Puts a tile at a spot among the tiles, out of its folder if it is in one. The tiles in its way are bumped along to
     /// make room for it (see <see cref="Put"/>), and the columns and rows of places left empty close up.
+    /// <paramref name="shownHere"/>: the pins shown on the monitor it is done on, as <see cref="Shows"/> takes them.
     /// </summary>
-    public void PlaceAt(IStartTile tile, TileSpot at)
+    public void PlaceAt(IStartTile tile, TileSpot at, HashSet<string>? shownHere = null)
     {
         var from = ListContaining(tile);
         if (from == null) return;
@@ -449,7 +451,7 @@ internal sealed class PinStore
             RemoveIfEmpty(from);
             _start.Add(tile);
         }
-        Put(tile, at);
+        Put(tile, at, shownHere);
     }
 
     /// <summary>
@@ -465,7 +467,7 @@ internal sealed class PinStore
     }
 
     /// <summary>To the top left of the tiles, the others making way.</summary>
-    public void MoveToFront(IStartTile tile) => PlaceAt(tile, default);
+    public void MoveToFront(IStartTile tile, HashSet<string>? shownHere = null) => PlaceAt(tile, default, shownHere);
 
     /// <summary>One pin dropped on another: a new folder holding both, where the one dropped on was.</summary>
     public PinFolder? Group(PinnedItem pin, PinnedItem onto)
@@ -522,9 +524,11 @@ internal sealed class PinStore
 
     /// <summary>
     /// Makes a tile, in a folder or not, or a folder's own tile, another size. Among the tiles it keeps its spot, as far
-    /// as it fits in the menu, and the tiles in its way move down.
+    /// as it fits in the menu, and the tiles in its way move down; one hidden on the monitor it is done on moves out of
+    /// the way instead (see <see cref="OutOfTheWay"/>). <paramref name="shownHere"/>: the pins shown on that monitor,
+    /// as <see cref="Shows"/> takes them.
     /// </summary>
-    public void Resize(IStartTile tile, TileSize size)
+    public void Resize(IStartTile tile, TileSize size, HashSet<string>? shownHere = null)
     {
         if (tile.Size == size || ListContaining(tile) == null) return;
         bool among = _start.Contains(tile);
@@ -533,7 +537,9 @@ internal sealed class PinStore
         if (among)
         {
             tile.Spot = Fit(tile.Spot ?? default, size);
-            MakeWay(tile);
+            var hidden = HiddenHere(shownHere, tile);
+            MakeWay(tile, hidden);
+            OutOfTheWay(hidden, null);
             CloseUp();
         }
         PersistStart();
@@ -648,25 +654,61 @@ internal sealed class PinStore
     /// back toward where the tile came from, or on toward the end. The way that needs fewer rows, then moves fewer tiles,
     /// is taken. They wrap within as many places across as the tiles take now, so the pins only widen when the tile put
     /// there reaches further right.
+    /// <para>A tile hidden on the monitor this is done on (<paramref name="shownHere"/>: the pins shown there, as
+    /// <see cref="Shows"/> takes them) is not in the way: the others are bumped as if it were not among them, and it
+    /// moves out of the way of any that covers it then (see <see cref="OutOfTheWay"/>).</para>
     /// </summary>
-    private void Put(IStartTile tile, TileSpot at)
+    private void Put(IStartTile tile, TileSpot at, HashSet<string>? shownHere = null)
     {
         var from = tile.Spot;
         int wide = Math.Min(Columns * 2, (Extent().X + 1) / 2 * 2);
         tile.Spot = Fit(at, tile.Size);
-        BumpAlong(tile, from, Math.Max(wide, tile.Spot.Value.X + TileSpot.Footprint(tile.Size).Across));
+        var hidden = HiddenHere(shownHere, tile);
+        BumpAlong(tile, from, Math.Max(wide, tile.Spot.Value.X + TileSpot.Footprint(tile.Size).Across), hidden);
+        OutOfTheWay(hidden, from);
         CloseUp();
         PersistStart();
     }
 
     /// <summary>
+    /// The tiles, other than <paramref name="but"/>, hidden on the monitor a change is made on, given the pins shown
+    /// there (as <see cref="Shows"/> takes them): none where every tile shows. Each keeps its place on the grid every
+    /// monitor shares, and there that place looks empty, so nothing done there treats it as in the way.
+    /// </summary>
+    private List<IStartTile> HiddenHere(HashSet<string>? shownHere, IStartTile but) => shownHere == null
+        ? new List<IStartTile>()
+        : Placed().Where(tile => !ReferenceEquals(tile, but) && !Shows(tile, shownHere)).ToList();
+
+    /// <summary>
+    /// Gives another spot to each of the tiles <paramref name="hidden"/> on the monitor a change was made on that
+    /// another tile covers now: the one the moved tile left (<paramref name="left"/>; null for none), where it fits
+    /// with nothing in its way, or else the first free one after its own. On the monitors that show it, it has moved
+    /// there.
+    /// </summary>
+    private void OutOfTheWay(List<IStartTile> hidden, TileSpot? left)
+    {
+        foreach (var tile in hidden.OrderBy(tile => tile.Spot!.Value.Y).ThenBy(tile => tile.Spot!.Value.X).ToList())
+        {
+            var spot = tile.Spot!.Value;
+            var others = Placed().Where(other => !ReferenceEquals(other, tile)).ToList();
+            if (!others.Any(other => Overlap(spot, tile.Size, other))) continue;
+            // Taken from among the tiles while a spot is looked for, so its own does not count as taken.
+            tile.Spot = null;
+            tile.Spot = left is { } free && Fit(free, tile.Size) is var there && !others.Any(other => Overlap(there, tile.Size, other))
+                ? there
+                : FreeSpot(tile.Size, spot);
+        }
+    }
+
+    /// <summary>
     /// Moves the tiles that <paramref name="put"/> covers, and those they then cover, along the rows (see
     /// <see cref="Put"/>). <paramref name="from"/> is where it was before; null for one that was not among the tiles.
+    /// The tiles <paramref name="hidden"/> on the monitor it is done on stay, and are not in the way.
     /// </summary>
-    private void BumpAlong(IStartTile put, TileSpot? from, int wide)
+    private void BumpAlong(IStartTile put, TileSpot? from, int wide, List<IStartTile> hidden)
     {
         var spot = put.Spot!.Value;
-        var others = Placed().Where(tile => !ReferenceEquals(tile, put)).ToList();
+        var others = Placed().Where(tile => !ReferenceEquals(tile, put) && !hidden.Contains(tile)).ToList();
         if (!others.Any(other => Overlap(spot, put.Size, other))) return;
 
         var on = Bumped(put, others, wide, back: false)!;
@@ -809,13 +851,14 @@ internal sealed class PinStore
 
     /// <summary>
     /// Moves each tile that covers another down below it, row by row from the top. <paramref name="keep"/> stays where it
-    /// is, and the others make way for it. For a tile made bigger, or a folder's apps let out, where it is.
+    /// is, and the others make way for it. For a tile made bigger, or a folder's apps let out, where it is. The tiles
+    /// <paramref name="hidden"/> on the monitor it is done on stay, and are not in the way.
     /// </summary>
-    private void MakeWay(IStartTile? keep)
+    private void MakeWay(IStartTile? keep, List<IStartTile>? hidden = null)
     {
         var settled = new List<IStartTile>();
         if (keep?.Spot != null) settled.Add(keep);
-        foreach (var tile in Placed().Where(tile => !ReferenceEquals(tile, keep))
+        foreach (var tile in Placed().Where(tile => !ReferenceEquals(tile, keep) && hidden?.Contains(tile) != true)
                      .OrderBy(tile => tile.Spot!.Value.Y).ThenBy(tile => tile.Spot!.Value.X).ToList())
         {
             while (settled.FirstOrDefault(other => Overlap(tile.Spot!.Value, tile.Size, other)) is { } under)
